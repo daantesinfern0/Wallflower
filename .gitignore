@@ -1,0 +1,41 @@
+node_modules/
+
+# Local databases, browser profiles, and exports
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+data/
+wallflower-data/
+window/
+backups/
+exports/
+*.dump
+*.bak
+
+# Local configuration and credentials
+.env
+.env.*
+*.local
+.npmrc
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+secrets/
+.aws/
+
+# Editor files, local tooling, and build output
+.agents/
+.codex/
+.idea/
+.vscode/
+*.log
+dist/
+out/
+coverage/
+Thumbs.db
+Desktop.ini

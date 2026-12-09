@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="lavender">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallflower</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="ui.js"></script>
+</head>
+<body>
+  <header class="app-header" hidden>
+    <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
+    <span class="local"><span></span> Local workspace</span>
+  </header>
+  <div class="workspace" hidden>
+    <nav class="rail" aria-label="Main navigation">
+      <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
+      <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
+      <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+    </nav>
+    <main id="calendar" class="view split">
+      <section class="panel calendar-panel" aria-label="Month calendar">
+        <header class="section-header calendar-header">
+          <div><h1>Calendar</h1><p class="muted">Your appointments and sessions</p></div>
+          <button id="new-appointment" class="primary"><span data-icon="plus"></span>New appointment</button>
+        </header>
+        <div class="calendar-toolbar">
+          <div class="month-controls">
+            <h2 id="month-label"></h2>
+            <div class="month-buttons">
+              <button id="prev" class="icon-button" aria-label="Previous month" data-icon="left"></button>
+              <button id="next" class="icon-button" aria-label="Next month" data-icon="right"></button>
+            </div>
+            <button id="today" class="quiet">Today</button>
+          </div>
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search patients or sessions" placeholder="Search patients or sessions"></label>
+        </div>
+        <div id="month-grid" class="month-grid"></div>
+        <div id="search-results" class="search-results" hidden></div>
+      </section>
+      <aside class="panel agenda" aria-label="Appointments for selected day">
+        <header class="side-heading">
+          <p class="muted" id="day-weekday"></p>
+          <h2 id="day-label"></h2>
+          <p class="muted" id="day-count"></p>
+        </header>
+        <div id="day-appointments" class="day-appointments"></div>
+      </aside>
+    </main>
+    <main id="notes" class="view split" hidden>
+      <section class="panel editor-panel" aria-label="Session note">
+        <div class="editor-toolbar" role="group" aria-label="Text formatting">
+          <button type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+          <button type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+          <button type="button" data-format="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+          <button type="button" data-format="highlight" title="Highlight" aria-label="Highlight" data-icon="highlight"></button>
+          <span class="tool-divider"></span>
+          <button type="button" data-format="heading" title="Heading" aria-label="Heading">H</button>
+          <button type="button" data-format="insertUnorderedList" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
+          <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list" data-icon="numbered"></button>
+          <button type="button" data-format="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
+          <span class="tool-divider template-divider"></span>
+          <button type="button" class="template-button" data-template="SOAP" title="Insert SOAP template">SOAP</button>
+          <button type="button" class="template-button" data-template="DAP" title="Insert DAP template">DAP</button>
+        </div>
+        <div id="note-empty" class="empty">
+          <span class="empty-icon" data-icon="notes"></span>
+          <h2>Choose a session</h2>
+          <p>Open a patient’s appointment to start or revisit a note.</p>
+          <button class="quiet" data-view="calendar">Go to calendar</button>
+        </div>
+        <div id="note-body" class="note-body" hidden>
+          <div class="note-meta">
+            <div><h1 id="note-title"></h1><p id="note-date" class="muted"></p></div>
+            <button id="save-note" class="primary">Save note</button>
+          </div>
+          <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Session note" data-placeholder="Add a note here…"></div>
+          <footer id="note-status" class="note-status muted" role="status"></footer>
+        </div>
+      </section>
+      <aside class="notes-side" aria-label="Patient profile and note history">
+        <section class="panel patient-panel" id="note-patient"></section>
+        <section class="panel history-panel">
+          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button></header>
+          <div id="note-history" class="note-history"></div>
+        </section>
+      </aside>
+    </main>
+    <main id="settings" class="view" hidden>
+      <section class="panel settings-panel">
+        <header class="section-header"><div><h1>Settings</h1><p class="muted">Make the workspace feel comfortable to use.</p></div></header>
+        <form id="settings-form">
+          <fieldset>
+            <legend>Theme</legend>
+            <div class="theme-options">
+              <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
+              <label><input type="radio" name="theme" value="dark"><span class="theme-preview preview-dark"><i></i><i></i></span>Dark</label>
+              <label><input type="radio" name="theme" value="system"><span class="theme-preview preview-system"><i></i><i></i></span>System</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Accent color</legend>
+            <div class="accent-options">
+              <label><input type="radio" name="accent" value="sage"><span class="swatch sage"></span>Sage</label>
+              <label><input type="radio" name="accent" value="slate"><span class="swatch slate"></span>Slate</label>
+              <label><input type="radio" name="accent" value="clay"><span class="swatch clay"></span>Clay</label>
+              <label><input type="radio" name="accent" value="lavender"><span class="swatch lavender"></span>Lavender</label>
+            </div>
+          </fieldset>
+          <p id="settings-status" class="muted" role="status"></p>
+        </form>
+        <section class="security-settings" aria-labelledby="security-heading">
+          <h2 id="security-heading">Password and lock</h2>
+          <p class="muted">Wallflower locks after five minutes of inactivity.</p>
+          <p id="password-state" class="muted"></p>
+          <div class="security-actions">
+            <button id="manage-password" class="quiet">Set password</button>
+            <button id="remove-password" class="quiet" hidden>Remove password</button>
+            <button id="lock-now" class="quiet">Lock now</button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <main id="lock-screen" class="lock-screen" hidden>
+    <section class="panel lock-panel">
+      <span class="brand-icon" data-icon="flower"></span>
+      <h1>Wallflower is locked</h1>
+      <form id="unlock-form">
+        <label id="unlock-password-field">Password<input type="password" name="password" autocomplete="current-password" maxlength="256"></label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="primary" type="submit">Unlock</button>
+      </form>
+    </section>
+  </main>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <dialog id="password-dialog">
+    <form id="password-form">
+      <header class="dialog-heading"><h2 id="password-heading"></h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
+      <div class="dialog-body">
+        <label id="current-password-field">Current password<input type="password" name="current" autocomplete="current-password" maxlength="256"></label>
+        <label id="new-password-field">New password<input type="password" name="next" autocomplete="new-password" minlength="8" maxlength="256"></label>
+        <label id="confirm-password-field">Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="8" maxlength="256"></label>
+        <p id="password-help" class="muted">Use at least 8 characters. You’ll enter this password each time you launch or unlock Wallflower.</p>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button id="save-password" type="submit" class="primary">Save password</button></footer>
+    </form>
+  </dialog>
+  <dialog id="appointment-dialog">
+    <form id="appointment-form">
+      <header class="dialog-heading"><h2 id="appointment-heading">New appointment</h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
+      <div class="dialog-body">
+        <label id="patient-choice">Patient<select name="patient"></select></label>
+        <div class="form-row">
+          <label>Patient name<input name="name" maxlength="100" required></label>
+          <label>Patient ID<input name="patientId" maxlength="88" placeholder="Auto-generated"></label>
+        </div>
+        <div class="form-row">
+          <label>Contact<input name="contact" maxlength="160" placeholder="Phone or email"></label>
+          <div class="photo-control"><label>Patient photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button></div>
+        </div>
+        <label>Patient details<textarea name="details" maxlength="500" rows="2"></textarea></label>
+        <label>Session title<input name="title" maxlength="100" required></label>
+        <div class="form-row date-row">
+          <label>Date<input type="date" name="day" required min="0001-01-01" max="9999-12-31"></label>
+          <label>Start<input type="time" name="start" required></label>
+          <label>End<input type="time" name="end" required></label>
+        </div>
+        <label>Appointment note<textarea name="summary" maxlength="600" rows="2"></textarea></label>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button type="button" id="delete-appointment" class="danger" hidden>Remove appointment</button><button type="button" class="quiet" data-close-dialog>Cancel</button><button type="submit" class="primary">Save appointment</button></footer>
+    </form>
+  </dialog>
+  <dialog id="remove-dialog">
+    <form id="remove-form">
+      <header class="dialog-heading"><h2>Remove this appointment?</h2></header>
+      <div class="dialog-body"><p>It will disappear from the calendar. Any saved session note will stay in the patient’s history.</p><p class="form-error" role="alert" hidden></p></div>
+      <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Keep appointment</button><button type="submit" class="danger solid">Remove appointment</button></footer>
+    </form>
+  </dialog>
+  <dialog id="session-dialog">
+    <div class="dialog-heading"><h2>Choose a session for the note</h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></div>
+    <div class="dialog-body" id="unwritten-sessions"></div>
+    <div class="dialog-footer"><button id="schedule-session" class="primary">Schedule a session</button></div>
+  </dialog>
+</body>
+</html>

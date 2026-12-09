@@ -1,0 +1,194 @@
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from './store.mjs';
+import { workspaceAccess } from './access.mjs';
+
+const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
+mkdirSync(dataDir, { recursive: true });
+const store = openStore(join(dataDir, 'wallflower.sqlite'));
+const base = '/' + randomBytes(24).toString('hex');
+const access = workspaceAccess(store, base);
+const assets = new Map([
+  ['', ['index.html', 'text/html; charset=utf-8']],
+  ['style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
+].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
+
+function field(value, limit, required = false) {
+  if (typeof value !== 'string' || value.length > limit || (required && !value.trim())) {
+    throw new Error('Please check the required fields and their lengths.');
+  }
+  return value;
+}
+
+function appointmentDay(day) {
+  const parsedDay = new Date(day + 'T00:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(+parsedDay) || parsedDay.toISOString().slice(0, 10) !== day) {
+    throw new Error('Enter a valid appointment date.');
+  }
+  return day;
+}
+
+function appointment(data) {
+  const { id, patient, day, start, end } = data;
+  if (id != null && (!Number.isSafeInteger(id) || id < 1)) throw new Error('Invalid appointment.');
+  appointmentDay(day);
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (!time.test(start) || !time.test(end) || start >= end) throw new Error('Choose an end time after the start time.');
+  const photo = field(patient.photo, 1_200_000);
+  if (photo && !/^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(photo)) {
+    throw new Error('Choose a PNG, JPEG, WebP or GIF photo.');
+  }
+  return {
+    id, day, start, end,
+    title: field(data.title, 100, true).trim(),
+    summary: field(data.summary, 600),
+    patient: {
+      id: patient.id ? field(patient.id, 88) : undefined,
+      newId: patient.id || id ? undefined : field(patient.newId?.trim() || 'WF-' + randomUUID().slice(0, 8).toUpperCase(), 88),
+      name: field(patient.name, 100, true).trim(),
+      contact: field(patient.contact, 160),
+      details: field(patient.details, 500),
+      photo
+    }
+  };
+}
+
+async function readBody(request) {
+  if (request.headers['content-type'] !== 'application/json') throw new Error('Expected JSON.');
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 2_000_000) throw new Error('This entry is too large.');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+const server = createServer(async (request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  const send = (status, value) => {
+    response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    response.end(JSON.stringify(value));
+  };
+  if (request.headers.host !== `127.0.0.1:${server.address().port}` || !request.url?.startsWith(base + '/')) {
+    send(404, { error: 'Page unavailable.' });
+    return;
+  }
+  const path = request.url.slice(base.length + 1);
+  const method = request.method;
+  const locked = () => send(401, { error: 'The workspace is locked.' });
+  const protectedBody = async handle => {
+    const body = await readBody(request);
+    const active = access.getSession(request);
+    if (!active) return locked();
+    return handle(body, active);
+  };
+  try {
+    if (method === 'GET' && assets.has(path)) {
+      const [content, type] = assets.get(path);
+      response.writeHead(200, { 'Content-Type': type });
+      response.end(content);
+      return;
+    }
+    if (method === 'GET' && path === 'api/security') {
+      return send(200, { ...access.status(request), appearance: store.getAppearance() });
+    }
+    if (method === 'POST' && path === 'api/unlock') {
+      const { password } = await readBody(request);
+      return send(200, await access.unlock(password, response));
+    }
+    if (method === 'POST' && path === 'api/lock') {
+      access.lock(request, response);
+      return send(200, {});
+    }
+    if (!access.getSession(request)) return locked();
+    if (method === 'POST' && path === 'api/activity') {
+      return await protectedBody(({ ageMs }, active) => {
+        access.activity(active, ageMs);
+        send(200, {});
+      });
+    }
+    if (method === 'PUT' && path === 'api/password') {
+      return await protectedBody(async body => {
+        if (!await access.updatePassword(request, response, body)) return locked();
+        send(200, { hasPassword: Boolean(store.getPassword()) });
+      });
+    }
+    if (method === 'GET' && path === 'api/state') return send(200, store.snapshot());
+    if (method === 'POST' && path === 'api/appointments') {
+      return await protectedBody(body => send(200, { id: store.saveAppointment(appointment(body)) }));
+    }
+    const selectedAppointment = /^api\/appointments\/(\d+)$/.exec(path);
+    if (method === 'PATCH' && selectedAppointment) {
+      return await protectedBody(({ day }) => {
+        store.moveAppointment(Number(selectedAppointment[1]), appointmentDay(day));
+        send(200, {});
+      });
+    }
+    if (method === 'DELETE' && selectedAppointment) {
+      store.cancelAppointment(Number(selectedAppointment[1]));
+      return send(200, {});
+    }
+    const note = /^api\/notes\/(\d+)$/.exec(path);
+    if (note) {
+      const id = Number(note[1]);
+      if (method === 'GET') return send(200, store.getNote(id));
+      if (method === 'PUT') {
+        return await protectedBody(({ html, preview }) =>
+          send(200, store.saveNote(id, field(html, 500_000), field(preview, 240))));
+      }
+    }
+    if (method === 'PUT' && path === 'api/preferences') {
+      return await protectedBody(({ theme, accent }) => {
+        if (!['light', 'dark', 'system'].includes(theme) || !['sage', 'slate', 'clay', 'lavender'].includes(accent)) {
+          throw new Error('Choose a supported theme and accent.');
+        }
+        store.savePreferences(theme, accent);
+        send(200, {});
+      });
+    }
+    send(404, { error: 'Page unavailable.' });
+  } catch (error) {
+    const databaseError = error.code?.startsWith('ERR_SQLITE');
+    const message = databaseError
+      ? (String(error.message).includes('patients.id') ? 'That patient ID is already in use.' : 'The local database could not save this change.')
+      : error.message;
+    send(400, { error: message });
+  }
+});
+
+server.listen(0, '127.0.0.1', () => {
+  const url = `http://127.0.0.1:${server.address().port}${base}/`;
+  console.log(`Wallflower is running. Keep this window open while you work.\n${url}`);
+  if (process.argv.includes('--no-launch')) return;
+  const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
+    .filter(Boolean).map(root => join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(existsSync);
+  if (!edge) {
+    console.log('Open the address above in a local browser.');
+    return;
+  }
+  try {
+    const window = spawn(edge, ['--app=' + url, '--no-first-run', '--disable-background-networking',
+      '--user-data-dir=' + join(dataDir, 'window')], { detached: true, windowsHide: true, stdio: 'ignore' });
+    window.on('error', () => console.log('Open the address above in a local browser.'));
+    window.unref();
+  } catch {
+    console.log('Open the address above in a local browser.');
+  }
+});
+
+function stop() {
+  server.close(() => store.close());
+}
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

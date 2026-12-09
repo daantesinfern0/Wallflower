@@ -1,0 +1,778 @@
+import { cleanNote, createNoteEditor } from './editor.js';
+
+const icons = {
+  flower: '<path d="M12 9c-5-8-11 0-4 3-7 3-1 11 4 3 5 8 11 0 4-3 7-3 1-11-4-3Z"/><circle cx="12" cy="12" r="1.6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>',
+  notes: '<path d="M12 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M8 8h8m-8 4h6m-6 4h3m3 5 1-4 5-5 3 3-5 5-4 1Z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M10 3h4l.6 2.4 2 .9 2.2-1.2 2.8 2.8-1.2 2.2.8 1.9 2 .6v3.5l-2.3.7-.8 1.7 1.1 2.1-2.8 2.1-2-1.4-1.8.7L14 23h-4l-.7-2.1-1.9-.8-2.1 1.4-2.7-2.4 1.1-2.2-.8-1.8-2.1-.5v-3.8l2.1-.5.8-1.8-1.2-2.1 2.7-2.5 2 1.3 2-.8L10 3Z" transform="translate(2 1) scale(.84)"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  highlight: '<path d="m4 16 4 4 3-3 2 1 7-7a2 2 0 0 0 0-3l-4-4a2 2 0 0 0-3 0l-7 7 1 2-3 3Zm4-3 4 4M3 22h18"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  numbered: '<path d="m3 5 2-1v6m-2 0h4m-4 5c0-2 4-2 4 0 0 2-4 3-4 5h4m3-13h10m-10 10h10"/>',
+  undo: '<path d="M8 7 4 11l4 4m-4-4h10a5 5 0 0 1 5 5v1"/>'
+};
+
+const $ = selector => document.querySelector(selector);
+const $$ = selector => Array.from(document.querySelectorAll(selector));
+const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
+const svg = icon => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[icon] + '</svg>';
+for (const element of $$('[data-icon]')) element.innerHTML = svg(element.dataset.icon);
+
+function localDay(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0');
+  return String(date.getFullYear()).padStart(4, '0') + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+const dateFor = key => new Date(key + 'T12:00:00');
+const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
+  dateFor(key).toLocaleDateString('en-GB', options);
+const byPatient = id => data.patients.find(patient => patient.id === id);
+const byAppointment = id => data.appointments.find(session => session.id === Number(id));
+const timeRange = session => session.start + '–' + session.end;
+const sessionDate = session => displayDate(session.day) + ' · ' + timeRange(session);
+const editor = $('#editor');
+const appointmentDialog = $('#appointment-dialog');
+const appointmentForm = $('#appointment-form');
+const appointmentFields = appointmentForm.elements;
+const removeDialog = $('#remove-dialog');
+const sessionDialog = $('#session-dialog');
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const today = localDay();
+let selectedDay = today;
+let month = new Date(dateFor(today).getFullYear(), dateFor(today).getMonth(), 1);
+let data = { patients: [], appointments: [], preferences: {} };
+let view = 'calendar';
+let currentSession;
+let editingId;
+let patientPhoto = '';
+let photoRead = Promise.resolve();
+let photoVersion = 0;
+let noticeTimer;
+let noteTimer;
+let noteRevision = 0;
+let savedRevision = 0;
+let saveInFlight;
+let changingView = false;
+let settingsQueue = Promise.resolve();
+let draggedAppointment;
+let movingAppointment = false;
+let security;
+let workspaceOpen = false;
+let locking = false;
+let lastActivity;
+let lastPulse;
+let idleTimer;
+let pulseTimer;
+const noteEditor = createNoteEditor(editor, markDirty);
+
+async function api(route, method = 'GET', body) {
+  const response = await fetch('api/' + route, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const result = await response.json();
+  if (response.status === 401 && workspaceOpen) reloadLocked();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+function notify(message) {
+  clearTimeout(noticeTimer);
+  $('#notice').textContent = message;
+  $('#notice').hidden = false;
+  noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
+}
+
+function avatar(patient) {
+  const initials = patient.name.split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
+  return patient.photo
+    ? '<img class="avatar" src="' + escape(patient.photo) + '" alt="">'
+    : '<span class="avatar" aria-hidden="true">' + escape(initials) + '</span>';
+}
+
+function empty(icon, headline, detail) {
+  return '<div class="empty"><span class="empty-icon">' + svg(icon) + '</span><h3>' +
+    escape(headline) + '</h3><p>' + escape(detail) + '</p></div>';
+}
+
+function resultButton(session, attributes) {
+  const patient = byPatient(session.patient_id);
+  return '<button class="result" ' + attributes + '><span><strong>' + escape(patient.name) +
+    '</strong> · ' + escape(session.title) + '</span><small>' + escape(sessionDate(session)) +
+    (session.cancelled ? ' · Removed' : '') + '</small></button>';
+}
+
+function appointmentCard(session) {
+  const patient = byPatient(session.patient_id);
+  const earlier = data.appointments.findLast(other =>
+    !other.cancelled && other.patient_id === patient.id &&
+    (other.day < session.day || (other.day === session.day && other.start < session.start)));
+  return '<article class="appointment" draggable="true" data-drag-appointment="' + session.id +
+    '"><div class="appointment-top">' + avatar(patient) +
+    '<div><h3>' + escape(patient.name) + '</h3><p class="muted">' + escape(session.title) +
+    '</p></div></div><div class="appointment-info"><p><strong>' + timeRange(session) +
+    '</strong> · ' + escape(patient.id) + '</p><p>' + escape(patient.contact || 'No contact details') +
+    '</p><p>Last appointment ' + (earlier ? escape(displayDate(earlier.day)) : '—') +
+    '</p></div>' + (session.summary ? '<p class="appointment-summary">' + escape(session.summary) + '</p>' : '') +
+    '<div class="appointment-actions"><button class="quiet compact" data-edit="' + session.id +
+    '">Edit</button><button class="primary compact" data-note="' + session.id + '">Open notes ' + svg('right') +
+    '</button></div></article>';
+}
+
+function renderCalendar() {
+  const active = data.appointments.filter(item => !item.cancelled);
+  const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const start = 1 - (month.getDay() + 6) % 7;
+  const monthNumber = month.getMonth();
+  const monthYear = month.getFullYear();
+  $('#month-label').textContent = month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const cells = weekdayNames.map(name => '<span class="weekday">' + name + '</span>');
+  const byDay = Map.groupBy(active, session => session.day);
+  for (let index = 0; index < 42; index++) {
+    const date = new Date(monthYear, monthNumber, start + index);
+    const key = localDay(date);
+    const sessions = byDay.get(key) ?? [];
+    const label = displayDate(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+      ', ' + sessions.length + ' ' + (sessions.length === 1 ? 'appointment' : 'appointments');
+    cells.push('<button class="day' + (date.getMonth() !== monthNumber ? ' outside' : '') +
+      (key === today ? ' current' : '') + '" data-day="' + key + '" aria-label="' + escape(label) +
+      '" aria-pressed="' + (key === selectedDay) + '"><span class="day-number">' + date.getDate() +
+      '</span>' + sessions.slice(0, 2).map(session => '<span class="event-pill" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
+        session.id + '">' + session.start + ' ' +
+        escape(byPatient(session.patient_id).name) + '</span>').join('') +
+      (sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
+      '</button>');
+  }
+  $('#month-grid').innerHTML = cells.join('');
+  $('#day-weekday').textContent = displayDate(selectedDay, { weekday: 'long' });
+  $('#day-label').textContent = displayDate(selectedDay, { day: 'numeric', month: 'long' });
+  const sessions = byDay.get(selectedDay) ?? [];
+  $('#day-count').textContent = sessions.length + (sessions.length === 1 ? ' appointment' : ' appointments');
+  $('#day-appointments').innerHTML = sessions.length ? sessions.map(appointmentCard).join('')
+    : empty('calendar', 'No appointments', 'Choose another day or add an appointment.');
+  renderSearch();
+}
+
+function renderSearch() {
+  const query = $('#search').value.trim().toLocaleLowerCase();
+  const results = $('#search-results');
+  results.hidden = !query;
+  $('#month-grid').hidden = Boolean(query);
+  if (!query) return;
+  const terms = query.split(/\s+/);
+  const sessions = data.appointments.filter(session => {
+    if (session.cancelled && !session.note_updated) return false;
+    const patient = byPatient(session.patient_id);
+    const searchable = [patient.name, patient.id, session.title, session.day, sessionDate(session), session.summary,
+      session.note_preview].join(' ').toLocaleLowerCase();
+    return terms.every(term => searchable.includes(term));
+  }).reverse();
+  results.innerHTML = sessions.length ? sessions.map(session => resultButton(session,
+    session.cancelled ? 'data-note="' + session.id + '"' : 'data-result="' + session.id + '"')).join('')
+    : empty('search', 'No matching sessions', 'Try a patient name, ID, session title or date.');
+}
+
+function selectDay(day) {
+  selectedDay = day;
+  const date = dateFor(day);
+  month = new Date(date.getFullYear(), date.getMonth(), 1);
+  renderCalendar();
+}
+
+document.addEventListener('dragstart', event => {
+  const source = event.target.closest('[data-drag-appointment]');
+  if (!source || movingAppointment) return;
+  draggedAppointment = Number(source.dataset.dragAppointment);
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('application/x-wallflower-appointment', String(draggedAppointment));
+  source.classList.add('dragging');
+});
+
+let dropDay;
+function clearDropTarget() {
+  dropDay?.classList.remove('drop-target');
+  dropDay = undefined;
+}
+
+document.addEventListener('dragend', event => {
+  event.target.classList.remove('dragging');
+  draggedAppointment = undefined;
+  clearDropTarget();
+});
+
+const monthGrid = $('#month-grid');
+monthGrid.addEventListener('dragover', event => {
+  const target = event.target.closest('.day');
+  if (!draggedAppointment || !target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  if (target !== dropDay) {
+    clearDropTarget();
+    target.classList.add('drop-target');
+    dropDay = target;
+  }
+});
+monthGrid.addEventListener('dragleave', event => {
+  if (!dropDay?.contains(event.relatedTarget)) clearDropTarget();
+});
+monthGrid.addEventListener('drop', async event => {
+  const target = event.target.closest('.day');
+  const id = Number(event.dataTransfer.getData('application/x-wallflower-appointment'));
+  if (!target || !draggedAppointment || id !== draggedAppointment || movingAppointment) return;
+  event.preventDefault();
+  clearDropTarget();
+  const day = target.dataset.day;
+  const session = byAppointment(id);
+  if (!session || day === session.day) return;
+  movingAppointment = true;
+  try {
+    await api('appointments/' + id, 'PATCH', { day });
+    await reloadData();
+    selectDay(day);
+    notify('Appointment moved to ' + displayDate(day) + '.');
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    movingAppointment = false;
+  }
+});
+
+function renderHistory() {
+  $('#new-note').disabled = !currentSession;
+  if (!currentSession) {
+    $('#note-patient').innerHTML = '<h2>Patient details</h2><p class="muted">Select a session to see the patient profile.</p>';
+    $('#note-history').innerHTML = empty('notes', 'No session selected', 'Patient notes will appear here.');
+    return;
+  }
+  const patient = byPatient(currentSession.patient_id);
+  $('#note-patient').innerHTML = '<div class="profile">' + avatar(patient) + '<div><h2>' +
+    escape(patient.name) + '</h2><p class="muted">ID ' + escape(patient.id) + '</p>' +
+    (patient.contact ? '<p>' + escape(patient.contact) + '</p>' : '') +
+    (patient.details ? '<p class="muted">' + escape(patient.details) + '</p>' : '') + '</div></div>';
+  const sessions = data.appointments.filter(session => session.patient_id === patient.id && session.note_updated).reverse();
+  $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
+    '<button class="history-item" data-note="' + session.id + '" aria-pressed="' +
+    (session.id === currentSession.id) + '"><strong>' + escape(displayDate(session.day)) +
+    ' · ' + session.start + '</strong><p>' + escape(session.title) + (session.cancelled ? ' · Removed from calendar' : '') +
+    '</p><p>' + escape(session.note_preview || 'Empty note') + '</p></button>').join('')
+    : empty('notes', 'No saved notes yet', 'Save a session note to add it to this history.');
+}
+
+function updateView(next) {
+  view = next;
+  for (const section of $$('.view')) section.hidden = section.id !== next;
+  for (const button of $$('.rail button')) {
+    if (button.dataset.view === next) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  if (next === 'calendar') renderCalendar();
+  if (next === 'notes') renderHistory();
+}
+
+async function navigate(next, id) {
+  if (changingView) return;
+  changingView = true;
+  try {
+    if (view === 'notes' && !(await flushNote())) return;
+    if (id && id !== currentSession?.id) {
+      const session = byAppointment(id);
+      if (!session) throw new Error('This session could not be found.');
+      const note = await api('notes/' + id);
+      currentSession = session;
+      noteEditor.setContent(note?.html ?? '');
+      editor.classList.toggle('blank', !editor.textContent.trim());
+      noteRevision = 0;
+      savedRevision = 0;
+      $('#note-title').textContent = session.title;
+      $('#note-date').textContent = sessionDate(session) + (session.cancelled ? ' · Removed from calendar' : '');
+      $('#note-status').textContent = note ? 'Saved on this computer' : 'Changes save automatically as you type.';
+    }
+    $('#note-body').hidden = !currentSession;
+    $('#note-empty').hidden = Boolean(currentSession);
+    for (const button of $$('[data-format], [data-template]')) button.disabled = !currentSession;
+    updateView(next);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    changingView = false;
+  }
+}
+
+function markDirty() {
+  if (!currentSession) return;
+  editor.classList.toggle('blank', !editor.textContent.trim());
+  noteRevision++;
+  $('#note-status').textContent = 'Saving…';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(flushNote, 450);
+}
+
+async function flushNote() {
+  clearTimeout(noteTimer);
+  if (!currentSession) return true;
+  if (saveInFlight) await saveInFlight;
+  if (noteRevision === savedRevision) return true;
+  if (saveInFlight) return flushNote();
+  const session = currentSession;
+  const revision = noteRevision;
+  const preview = editor.innerText.replace(/\s+/g, ' ').trim().slice(0, 240);
+  const html = preview ? cleanNote(editor.innerHTML) : '';
+  saveInFlight = api('notes/' + session.id, 'PUT', { html, preview }).then(({ updated }) => {
+    savedRevision = revision;
+    session.note_preview = preview;
+    session.note_updated = updated;
+    renderHistory();
+    $('#note-status').textContent = noteRevision === revision ? 'Saved on this computer' : 'Saving…';
+    return true;
+  }).catch(error => {
+    $('#note-status').textContent = 'Could not save. ' + error.message;
+    return false;
+  });
+  const success = await saveInFlight;
+  saveInFlight = undefined;
+  if (success && noteRevision !== savedRevision) return flushNote();
+  return success;
+}
+
+window.addEventListener('beforeunload', event => {
+  if (workspaceOpen && noteRevision !== savedRevision) event.preventDefault();
+});
+$('#save-note').addEventListener('click', () => {
+  if (!noteRevision && !currentSession.note_updated) markDirty();
+  flushNote();
+});
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && currentSession) {
+    event.preventDefault();
+    $('#save-note').click();
+  }
+});
+function refreshFormatting() {
+  for (const button of $$('[data-format]')) {
+    const command = button.dataset.format;
+    if (['bold', 'italic', 'underline', 'highlight', 'insertUnorderedList', 'insertOrderedList'].includes(command)) {
+      button.setAttribute('aria-pressed', String(noteEditor.isActive(command)));
+    }
+  }
+}
+document.addEventListener('selectionchange', refreshFormatting);
+for (const button of $$('[data-format]')) {
+  button.addEventListener('mousedown', event => event.preventDefault());
+  button.addEventListener('click', () => {
+    noteEditor.format(button.dataset.format);
+    refreshFormatting();
+  });
+}
+for (const button of $$('[data-template]')) {
+  button.addEventListener('click', () => noteEditor.insertTemplate(button.dataset.template));
+}
+
+function showFormError(form, message = '') {
+  const error = form.querySelector('.form-error');
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function populatePatient() {
+  const patient = byPatient(appointmentFields.patient.value);
+  appointmentFields.name.value = patient?.name ?? '';
+  appointmentFields.patientId.value = patient?.id ?? '';
+  appointmentFields.patientId.readOnly = Boolean(patient);
+  appointmentFields.contact.value = patient?.contact ?? '';
+  appointmentFields.details.value = patient?.details ?? '';
+  appointmentFields.photo.value = '';
+  patientPhoto = patient?.photo ?? '';
+  photoVersion++;
+  photoRead = Promise.resolve();
+  $('#remove-photo').hidden = !patientPhoto;
+}
+
+function openAppointment(session, patientId) {
+  appointmentForm.reset();
+  showFormError(appointmentForm);
+  editingId = session?.id;
+  appointmentFields.patient.innerHTML = '<option value="">New patient</option>' + data.patients.map(patient =>
+    '<option value="' + escape(patient.id) + '">' + escape(patient.name + ' · ' + patient.id) + '</option>').join('');
+  appointmentFields.patient.value = session?.patient_id ?? patientId ?? '';
+  $('#patient-choice').hidden = Boolean(session);
+  populatePatient();
+  appointmentFields.title.value = session?.title ?? 'Individual therapy';
+  appointmentFields.day.value = session?.day ?? selectedDay;
+  appointmentFields.start.value = session?.start ?? '09:00';
+  appointmentFields.end.value = session?.end ?? '09:50';
+  appointmentFields.summary.value = session?.summary ?? '';
+  $('#appointment-heading').textContent = session ? 'Edit appointment' : 'New appointment';
+  $('#delete-appointment').hidden = !session;
+  appointmentDialog.showModal();
+}
+
+appointmentFields.patient.addEventListener('change', populatePatient);
+appointmentFields.photo.addEventListener('change', () => {
+  const file = appointmentFields.photo.files[0];
+  if (!file) return;
+  const version = ++photoVersion;
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 850_000) {
+    showFormError(appointmentForm, 'Choose a PNG, JPEG, WebP or GIF photo smaller than 850 KB.');
+    appointmentFields.photo.value = '';
+    photoRead = Promise.resolve();
+    return;
+  }
+  showFormError(appointmentForm);
+  photoRead = new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (version === photoVersion) {
+        if (typeof reader.result === 'string') {
+          patientPhoto = reader.result;
+          $('#remove-photo').hidden = false;
+        } else {
+          showFormError(appointmentForm, 'The photo could not be read.');
+        }
+      }
+      resolve();
+    };
+    reader.readAsDataURL(file);
+  });
+});
+$('#remove-photo').addEventListener('click', () => {
+  patientPhoto = '';
+  appointmentFields.photo.value = '';
+  photoVersion++;
+  photoRead = Promise.resolve();
+  $('#remove-photo').hidden = true;
+  showFormError(appointmentForm);
+});
+
+async function reloadData() {
+  data = await api('state');
+  currentSession = currentSession && byAppointment(currentSession.id);
+  if (currentSession) {
+    $('#note-title').textContent = currentSession.title;
+    $('#note-date').textContent = sessionDate(currentSession) + (currentSession.cancelled ? ' · Removed from calendar' : '');
+  }
+}
+
+async function submitDialog(form, action) {
+  showFormError(form);
+  const buttons = Array.from(form.querySelectorAll('button'));
+  for (const button of buttons) button.disabled = true;
+  const dialog = form.closest('dialog');
+  const preventClose = event => event.preventDefault();
+  dialog?.addEventListener('cancel', preventClose);
+  try {
+    await action();
+  } catch (error) {
+    showFormError(form, error.message);
+  } finally {
+    dialog?.removeEventListener('cancel', preventClose);
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+appointmentForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(appointmentForm, async () => {
+    await photoRead;
+    const request = {
+      id: editingId,
+      day: appointmentFields.day.value,
+      start: appointmentFields.start.value,
+      end: appointmentFields.end.value,
+      title: appointmentFields.title.value,
+      summary: appointmentFields.summary.value,
+      patient: {
+        id: appointmentFields.patient.value,
+        newId: appointmentFields.patientId.value,
+        name: appointmentFields.name.value,
+        contact: appointmentFields.contact.value,
+        details: appointmentFields.details.value,
+        photo: patientPhoto
+      }
+    };
+    const { id } = await api('appointments', 'POST', request);
+    await reloadData();
+    appointmentDialog.close();
+    $('#search').value = '';
+    selectDay(request.day);
+    if (view === 'notes') await navigate('notes', id);
+    notify('Appointment saved.');
+  });
+});
+
+$('#delete-appointment').addEventListener('click', () => {
+  showFormError($('#remove-form'));
+  removeDialog.showModal();
+});
+$('#remove-form').addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(event.currentTarget, async () => {
+    await api('appointments/' + editingId, 'DELETE');
+    await reloadData();
+    removeDialog.close();
+    appointmentDialog.close();
+    updateView(view);
+    notify('Appointment removed.');
+  });
+});
+
+$('#new-note').addEventListener('click', () => {
+  const patientId = currentSession.patient_id;
+  const sessions = data.appointments.filter(session => session.patient_id === patientId &&
+    !session.cancelled && !session.note_updated);
+  $('#unwritten-sessions').innerHTML = sessions.length ? sessions.map(session => resultButton(session,
+    'data-unwritten="' + session.id + '"')).join('') : '<p class="muted">Every scheduled session for this patient already has a note.</p>';
+  sessionDialog.showModal();
+});
+$('#schedule-session').addEventListener('click', async () => {
+  if (!(await flushNote())) return;
+  sessionDialog.close();
+  openAppointment(null, currentSession.patient_id);
+});
+
+function applyPreferences(theme, accent) {
+  document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
+  document.documentElement.dataset.accent = accent;
+}
+
+const settings = $('#settings-form');
+const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent }) {
+  settings.elements.theme.value = theme;
+  settings.elements.accent.value = accent;
+  applyPreferences(theme, accent);
+}
+
+settings.addEventListener('change', () => {
+  const theme = settings.elements.theme.value;
+  const accent = settings.elements.accent.value;
+  applyPreferences(theme, accent);
+  $('#settings-status').textContent = 'Saving…';
+  settingsQueue = settingsQueue.then(async () => {
+    try {
+      await api('preferences', 'PUT', { theme, accent });
+      $('#settings-status').textContent = 'Preferences saved on this computer.';
+    } catch (error) {
+      $('#settings-status').textContent = 'Could not save. ' + error.message;
+    }
+  });
+});
+systemTheme.addEventListener('change', () => applyPreferences(settings.elements.theme.value, settings.elements.accent.value));
+
+const lockScreen = $('#lock-screen');
+const unlockForm = $('#unlock-form');
+const passwordDialog = $('#password-dialog');
+const passwordForm = $('#password-form');
+const pulseDelay = 10000;
+let removingPassword = false;
+
+function renderSecuritySettings() {
+  $('#manage-password').textContent = security.hasPassword ? 'Change password' : 'Set password';
+  $('#remove-password').hidden = !security.hasPassword;
+  $('#password-state').textContent = security.hasPassword
+    ? 'A password is required to open this workspace.'
+    : 'Set a password to require it at launch and when unlocking.';
+}
+
+function openPasswordDialog(remove = false) {
+  removingPassword = remove;
+  passwordForm.reset();
+  showFormError(passwordForm);
+  $('#password-heading').textContent = remove ? 'Remove password' : security.hasPassword ? 'Change password' : 'Set password';
+  $('#current-password-field').hidden = !security.hasPassword;
+  passwordForm.elements.current.required = security.hasPassword;
+  for (const [name, field] of [['next', '#new-password-field'], ['confirmation', '#confirm-password-field']]) {
+    $(field).hidden = remove;
+    passwordForm.elements[name].required = !remove;
+  }
+  $('#password-help').textContent = remove
+    ? 'You’ll be able to launch and unlock Wallflower without entering a password.'
+    : 'Use at least 8 characters. You’ll enter this password each time you launch or unlock Wallflower.';
+  $('#save-password').textContent = remove ? 'Remove password' : 'Save password';
+  passwordDialog.showModal();
+}
+
+$('#manage-password').addEventListener('click', () => openPasswordDialog());
+$('#remove-password').addEventListener('click', () => openPasswordDialog(true));
+passwordForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(passwordForm, async () => {
+    const fields = passwordForm.elements;
+    const result = await api('password', 'PUT', {
+      current: fields.current.value,
+      next: removingPassword ? '' : fields.next.value,
+      confirmation: removingPassword ? '' : fields.confirmation.value
+    });
+    security.hasPassword = result.hasPassword;
+    passwordForm.reset();
+    passwordDialog.close();
+    renderSecuritySettings();
+    notify(result.hasPassword ? 'Password saved.' : 'Password removed.');
+  });
+});
+
+function hideWorkspace() {
+  $('.workspace').hidden = true;
+  $('.app-header').hidden = true;
+  $('#notice').hidden = true;
+  for (const dialog of $$('dialog[open]')) dialog.close();
+}
+
+function reloadLocked() {
+  if (!workspaceOpen) return;
+  workspaceOpen = false;
+  clearTimeout(idleTimer);
+  clearTimeout(pulseTimer);
+  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id }));
+  hideWorkspace();
+  history.replaceState(null, '', '#locked');
+  location.reload();
+}
+
+async function lockWorkspace(flush = false) {
+  if (!workspaceOpen || locking) return;
+  locking = true;
+  if (flush && !(await flushNote())) {
+    locking = false;
+    return;
+  }
+  hideWorkspace();
+  try {
+    await api('lock', 'POST');
+  } finally {
+    reloadLocked();
+  }
+}
+
+function checkIdle() {
+  if (!workspaceOpen) return;
+  clearTimeout(idleTimer);
+  const remaining = security.idleMs - (Date.now() - lastActivity);
+  if (remaining <= 0) lockWorkspace().catch(() => {});
+  else idleTimer = setTimeout(checkIdle, remaining);
+}
+
+function sendActivity() {
+  pulseTimer = undefined;
+  if (!workspaceOpen || locking) return;
+  lastPulse = Date.now();
+  const ageMs = Math.max(0, lastPulse - lastActivity);
+  if (ageMs < security.idleMs) api('activity', 'POST', { ageMs }).catch(() => {});
+}
+
+function recordActivity(event) {
+  if (!workspaceOpen || locking || !event.isTrusted) return;
+  const now = Date.now();
+  if (now - lastActivity >= security.idleMs) {
+    checkIdle();
+    return;
+  }
+  lastActivity = now;
+  const untilPulse = pulseDelay - (now - lastPulse);
+  if (pulseTimer === undefined) pulseTimer = setTimeout(sendActivity, Math.max(0, untilPulse));
+}
+
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input', 'dragover']) {
+  document.addEventListener(type, recordActivity, { capture: true, passive: true });
+}
+document.addEventListener('visibilitychange', checkIdle);
+window.addEventListener('focus', checkIdle);
+$('#lock-now').addEventListener('click', () => lockWorkspace(true).catch(() => {}));
+
+function showLockScreen() {
+  lockScreen.hidden = false;
+  unlockForm.reset();
+  $('#unlock-password-field').hidden = !security.hasPassword;
+  unlockForm.elements.password.required = security.hasPassword;
+  unlockForm.querySelector('button').textContent = security.hasPassword ? 'Unlock' : 'Continue';
+  (security.hasPassword ? unlockForm.elements.password : unlockForm.querySelector('button')).focus();
+}
+
+async function openWorkspace() {
+  await reloadData();
+  loadAppearance(data.preferences);
+  renderSecuritySettings();
+  let resume;
+  if (location.hash === '#locked') {
+    resume = JSON.parse(sessionStorage.getItem('wallflower-resume') ?? 'null');
+    sessionStorage.removeItem('wallflower-resume');
+    history.replaceState(null, '', location.pathname);
+  }
+  lockScreen.hidden = true;
+  $('.app-header').hidden = false;
+  $('.workspace').hidden = false;
+  if (resume?.day) selectDay(resume.day);
+  await navigate(resume?.view ?? 'calendar', resume?.id);
+  workspaceOpen = true;
+  lastActivity = security.activeAt;
+  lastPulse = lastActivity;
+  checkIdle();
+}
+
+unlockForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(unlockForm, async () => {
+    security = await api('unlock', 'POST', { password: unlockForm.elements.password.value });
+    unlockForm.reset();
+    await openWorkspace();
+  });
+});
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  if (button.hasAttribute('data-close-dialog')) button.closest('dialog').close();
+  if (button.dataset.view) navigate(button.dataset.view);
+  if (button.dataset.day) {
+    selectDay(button.dataset.day);
+    $('.day[data-day="' + button.dataset.day + '"]')?.focus();
+  }
+  if (button.dataset.edit) openAppointment(byAppointment(button.dataset.edit));
+  if (button.dataset.result) {
+    $('#search').value = '';
+    selectDay(byAppointment(button.dataset.result).day);
+  }
+  if (button.dataset.note) navigate('notes', Number(button.dataset.note));
+  if (button.dataset.unwritten) {
+    sessionDialog.close();
+    navigate('notes', Number(button.dataset.unwritten));
+  }
+});
+
+$('#prev').addEventListener('click', () => {
+  month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  renderCalendar();
+});
+$('#next').addEventListener('click', () => {
+  month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  renderCalendar();
+});
+$('#today').addEventListener('click', () => {
+  $('#search').value = '';
+  selectDay(localDay());
+});
+$('#new-appointment').addEventListener('click', () => openAppointment());
+$('#search').addEventListener('input', renderSearch);
+
+try {
+  security = await api('security');
+  loadAppearance(security.appearance);
+  if (location.hash === '#locked' && security.unlocked) {
+    await api('lock', 'POST');
+    security.unlocked = false;
+  }
+  if (security.unlocked) await openWorkspace();
+  else if (!security.hasPassword && location.hash !== '#locked') {
+    security = await api('unlock', 'POST', { password: '' });
+    await openWorkspace();
+  } else {
+    showLockScreen();
+  }
+} catch (error) {
+  notify('The local workspace could not load. ' + error.message);
+}
