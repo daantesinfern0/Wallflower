@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
+import { backupLimit, decryptBackup, encryptBackup, printNotes } from './transfer.mjs';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
 mkdirSync(dataDir, { recursive: true });
@@ -59,13 +60,13 @@ function appointment(data) {
   };
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 2_000_000) {
   if (request.headers['content-type'] !== 'application/json') throw new Error('Expected JSON.');
   let size = 0;
   const chunks = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 2_000_000) throw new Error('This entry is too large.');
+    if (size > limit) throw new Error('This entry is too large.');
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -112,6 +113,33 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
+    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/backup','api/restore'].includes(path)) {
+      const active = access.getSession(request);
+      const body = await readBody(request, path === 'api/restore' ? Math.ceil(backupLimit*4/3)+8192 : 4096);
+      if (!await access.authorizeTransfer(request, body.password)) return locked();
+      let bytes, filename;
+      if (path === 'api/restore') {
+        if (body.replace !== true || typeof body.file !== 'string') throw new Error('Confirm workspace replacement.');
+        const data = await decryptBackup(Buffer.from(body.file,'base64'),body.passphrase);
+        if (access.getSession(request) !== active) return locked();
+        store.restore(data);
+        return send(200,{});
+      }
+      if (path === 'api/backup') {
+        bytes = await encryptBackup(store.backup(),body.passphrase);
+        filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
+      } else {
+        const {patient,sessions} = store.exportNotes(body.id,path === 'api/history-pdf');
+        bytes = await printNotes(patient,sessions);
+        const first = sessions[0].day, last = sessions.at(-1).day;
+        const name = patient.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,100);
+        filename = name+' ('+first+(last !== first ? ' to '+last : '')+') Session Notes.pdf';
+      }
+      if (access.getSession(request) !== active) return locked();
+      response.writeHead(200,{'Content-Type':path.endsWith('pdf')?'application/pdf':'application/octet-stream',
+        'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(filename)});
+      return response.end(bytes);
+    }
     if (method === 'POST' && path === 'api/activity') {
       return await protectedBody(({ ageMs }, active) => {
         access.activity(active, ageMs);

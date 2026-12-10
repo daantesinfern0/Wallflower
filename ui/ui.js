@@ -1,6 +1,7 @@
 import { cleanNote, createNoteEditor } from './editor.js';
 
 const icons = {
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
   flower: '<path d="M12 9c-5-8-11 0-4 3-7 3-1 11 4 3 5 8 11 0 4-3 7-3 1-11-4-3Z"/><circle cx="12" cy="12" r="1.6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>',
   notes: '<path d="M12 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M8 8h8m-8 4h6m-6 4h3m3 5 1-4 5-5 3 3-5 5-4 1Z"/>',
@@ -244,6 +245,7 @@ monthGrid.addEventListener('drop', async event => {
 });
 
 function renderHistory() {
+  $('[data-transfer="history-pdf"]').disabled = !currentSession;
   $('#new-note').disabled = !currentSession;
   if (!currentSession) {
     $('#note-patient').innerHTML = '<h2>Patient details</h2><p class="muted">Select a session to see the patient profile.</p>';
@@ -568,6 +570,64 @@ const lockScreen = $('#lock-screen');
 const unlockForm = $('#unlock-form');
 const passwordDialog = $('#password-dialog');
 const passwordForm = $('#password-form');
+const transferDialog = $('#transfer-dialog');
+const transferForm = $('#transfer-form');
+let transferMode;
+for (const button of $$('[data-transfer]')) {
+  button.addEventListener('click', async () => {
+    if (!security.hasPassword) {
+      openPasswordDialog();
+      return;
+    }
+    if (!await flushNote()) return;
+    transferMode = button.dataset.transfer;
+    const backup = transferMode === 'backup', restore = transferMode === 'restore';
+    transferForm.reset();
+    showFormError(transferForm);
+    $('#transfer-title').textContent = {backup:'Create encrypted backup',restore:'Restore backup','session-pdf':'Export session PDF','history-pdf':'Export patient history PDF'}[transferMode];
+    for (const [id, visible] of [['transfer-pass',backup || restore],['transfer-repeat',backup],['transfer-file',restore],['transfer-confirm',restore]]) {
+      const label = $('#'+id);
+      label.hidden = !visible;
+      label.querySelector('input').required = visible;
+    }
+    $('#transfer-help').textContent = backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
+      restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
+      'The downloaded PDF contains identifiable patient information and can be opened without a password.';
+    transferDialog.showModal();
+  });
+}
+transferDialog.addEventListener('close', () => transferForm.reset());
+transferForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(transferForm, async () => {
+    const fields = transferForm.elements;
+    const body = {password:fields.password.value, id:currentSession?.id};
+    if (transferMode === 'backup' || transferMode === 'restore') body.passphrase = fields.passphrase.value;
+    if (transferMode === 'backup' && body.passphrase !== fields.repeat.value) throw new Error('Backup passphrases do not match.');
+    if (transferMode === 'restore') {
+      const file = fields.file.files[0];
+      if (!file || file.size > 64*1024*1024) throw new Error('Choose a backup up to 64 MiB.');
+      body.replace = fields.replace.checked;
+      body.file = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(new Error('Could not read the backup.'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const response = await fetch('api/'+transferMode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if (response.status === 401) { reloadLocked(); return; }
+    if (!response.ok) throw new Error((await response.json()).error);
+    if (transferMode === 'restore') { location.reload(); return; }
+    const link = document.createElement('a');
+    link.download = decodeURIComponent(response.headers.get('Content-Disposition').split("UTF-8''")[1]);
+    link.href = URL.createObjectURL(await response.blob());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+    transferDialog.close();
+    notify('Download started.');
+  });
+});
 const pulseDelay = 10000;
 let removingPassword = false;
 

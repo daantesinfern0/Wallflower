@@ -73,6 +73,7 @@
           <div class="note-meta">
             <div><h1 id="note-title"></h1><p id="note-date" class="muted"></p></div>
             <button id="save-note" class="primary">Save note</button>
+            <button class="icon-button" data-transfer="session-pdf" data-icon="download" title="Export session PDF" aria-label="Export session PDF"></button>
           </div>
           <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Session note" data-placeholder="Add a note here…"></div>
           <footer id="note-status" class="note-status muted" role="status"></footer>
@@ -81,7 +82,7 @@
       <aside class="notes-side" aria-label="Patient profile and note history">
         <section class="panel patient-panel" id="note-patient"></section>
         <section class="panel history-panel">
-          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button></header>
+          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export patient history PDF" aria-label="Export patient history PDF"></button></header>
           <div id="note-history" class="note-history"></div>
         </section>
       </aside>
@@ -109,6 +110,7 @@
           </fieldset>
           <p id="settings-status" class="muted" role="status"></p>
         </form>
+        <section class="security-settings"><h2>Backup and restore</h2><div class="security-actions"><button class="quiet" data-transfer="backup">Create encrypted backup</button><button class="quiet" data-transfer="restore">Restore backup</button></div></section>
         <section class="security-settings" aria-labelledby="security-heading">
           <h2 id="security-heading">Password and lock</h2>
           <p class="muted">Wallflower locks after five minutes of inactivity.</p>
@@ -134,6 +136,17 @@
     </section>
   </main>
   <p id="notice" class="notice" role="status" hidden></p>
+  <dialog id="transfer-dialog"><form id="transfer-form">
+    <header class="dialog-heading"><h2 id="transfer-title"></h2></header>
+    <div class="dialog-body">
+      <label>Workspace password<input required name="password" type="password" maxlength="256" autocomplete="off"></label>
+      <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
+      <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
+      <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
+      <label id="transfer-confirm"><span><input type="checkbox" name="replace"> Replace all patients, appointments, notes and preferences on this device.</span></label>
+      <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
+    </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
+  </form></dialog>
   <dialog id="password-dialog">
     <form id="password-form">
       <header class="dialog-heading"><h2 id="password-heading"></h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>

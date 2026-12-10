@@ -37,6 +37,20 @@ export function workspaceAccess(store, base) {
 
   return {
     getSession,
+    async authorizeTransfer(request, password) {
+      const active = getSession(request);
+      if (!active?.credential) throw new Error('Set a workspace password in Settings first.');
+      if (verifying || Date.now() < retryAfter) throw new Error('Wait briefly before trying again.');
+      verifying = true;
+      try {
+        if (typeof password !== 'string' || password.length > 256 || !(await verify(password, active.credential))) {
+          if (++failures >= 5) { retryAfter = Date.now() + 15000; failures = 0; }
+          throw new Error('Incorrect workspace password.');
+        }
+        failures = 0;
+        return active === getSession(request);
+      } finally { verifying = false; }
+    },
     status(request) {
       const active = getSession(request);
       return { hasPassword: Boolean(store.getPassword()), unlocked: Boolean(active), idleMs, activeAt: active?.activeAt };

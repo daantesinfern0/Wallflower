@@ -12,6 +12,8 @@ wallflower-data/
 window/
 backups/
 exports/
+*.wallflower
+* Session Notes*.pdf
 *.dump
 *.bak
 

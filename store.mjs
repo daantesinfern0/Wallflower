@@ -55,6 +55,49 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    exportNotes(id, history) {
+      const patient = db.prepare('SELECT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.id=?').get(id);
+      if (!patient) throw new Error('Choose a session first.');
+      const condition = history ? 'a.patient_id=?' : 'a.id=?';
+      const sessions = db.prepare('SELECT a.title,a.day,a.start,a.end,n.html FROM appointments a JOIN notes n ON n.appointment_id=a.id WHERE ' + condition + ' ORDER BY a.day,a.start,a.id').all(history ? patient.id : id);
+      if (!sessions.length) throw new Error('There are no saved notes to export.');
+      return {patient,sessions};
+    },
+    backup() {
+      return transaction(() => ({
+        patients: db.prepare('SELECT * FROM patients').all(),
+        appointments: db.prepare('SELECT * FROM appointments').all(),
+        notes: db.prepare('SELECT * FROM notes').all(), preferences: getAppearance()
+      }));
+    },
+    restore(data) {
+      const invalid = () => { throw new Error('The backup contains invalid workspace data.'); };
+      const schema = {
+        patients: ['id','name','contact','details','photo'],
+        appointments: ['id','patient_id','title','day','start','end','summary','cancelled'],
+        notes: ['appointment_id','html','preview','updated']
+      };
+      if (!data?.preferences || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) invalid();
+      for (const [k,v] of Object.entries(data.preferences)) {
+        if (!(k === 'theme' && ['dark','light','system'].includes(v) || k === 'accent' && ['lavender','sage','slate','clay'].includes(v))) invalid();
+      }
+      transaction(() => {
+        db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences');
+        for (const [table, cols] of Object.entries(schema)) {
+          if (!Array.isArray(data[table])) invalid();
+          const insert = db.prepare('INSERT INTO '+table+' ('+cols.join(',')+') VALUES ('+cols.map(()=>'?').join(',')+')');
+          for (const row of data[table]) {
+            if (!row || cols.some(c => (table === 'appointments' && c === 'id' || c === 'appointment_id')
+              ? !Number.isSafeInteger(row[c]) || row[c] < 1 : c === 'cancelled' ? ![0,1].includes(row[c]) : typeof row[c] !== 'string')) invalid();
+            if (table === 'appointments' && (!/^\d{4}-\d{2}-\d{2}$/.test(row.day) ||
+              ![row.start,row.end].every(t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)) || row.start >= row.end)) invalid();
+            if (table === 'patients' && row.photo && !/^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(row.photo)) invalid();
+            insert.run(...cols.map(c=>row[c]));
+          }
+        }
+        for (const [k,v] of Object.entries(data.preferences)) putPreference.run(k,v);
+      });
+    },
     snapshot() {
       return {
         patients: db.prepare('SELECT * FROM patients ORDER BY name COLLATE NOCASE').all(),
