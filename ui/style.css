@@ -138,7 +138,9 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .tool-divider { width: 1px; height: 19px; background: var(--line); margin: 0 3px; }
 #note-empty { flex: 1; }
 .note-body { flex: 1; min-height: 0; }
-.note-meta { padding: 23px 22px 12px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.note-meta { padding: 23px 22px 12px; display: flex; gap: 6px; align-items: center; }
+.note-meta > div:first-child, .history-header h2 { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+.note-meta > button, .history-header > button { flex-shrink: 0; }
 .note-meta h1 { font-size: 24px; }
 .editor { flex: 1; min-height: 0; overflow: auto; padding: 14px 22px 22px; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
 .editor:focus-visible { outline: 0; }
@@ -150,7 +152,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .patient-panel { background: var(--surface); padding: 16px; max-height: 28vh; overflow: auto; }
 .profile { align-items: flex-start; }
 .profile p { margin-top: 4px; font-size: 12px; white-space: pre-wrap; }
-.history-header { justify-content: space-between; }
+.history-header { gap: 6px; }
 .history-header h2 { font-size: 16px; }
 .history-item { display: grid; gap: 5px; width: 100%; }
 .history-item[aria-pressed="true"] { border-color: var(--tone); background: var(--soft); }
@@ -190,6 +192,8 @@ dialog::backdrop { background: #151a17a3; }
 .photo-control .text-button { font-size: 12px; justify-self: start; }
 .dialog-body input, .dialog-body textarea, .dialog-body select { background: var(--panel); padding: 7px 8px; min-width: 0; width: 100%; font-size: 13px; font-weight: 400; }
 .dialog-body input[type="file"] { padding: 4px; }
+#transfer-confirm { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+#transfer-confirm input { width: 1em; height: 1em; flex: none; margin: 0; padding: 0; align-self: start; margin-top: .2em; }
 .dialog-body input[readonly] { background: var(--surface); color: var(--muted); }
 .dialog-body textarea { resize: vertical; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
