@@ -32,7 +32,7 @@ function localDay(date = new Date()) {
 const dateFor = key => new Date(key + 'T12:00:00');
 const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
   dateFor(key).toLocaleDateString('en-GB', options);
-const byPatient = id => data.patients.find(patient => patient.id === id);
+const byClient = id => data.patients.find(client => client.id === id);
 const byAppointment = id => data.appointments.find(session => session.id === Number(id));
 const timeRange = session => session.start + '–' + session.end;
 const sessionDate = session => displayDate(session.day) + ' · ' + timeRange(session);
@@ -50,7 +50,7 @@ let data = { patients: [], appointments: [], preferences: {} };
 let view = 'calendar';
 let currentSession;
 let editingId;
-let patientPhoto = '';
+let clientPhoto = '';
 let photoRead = Promise.resolve();
 let photoVersion = 0;
 let noticeTimer;
@@ -90,10 +90,10 @@ function notify(message) {
   noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
 }
 
-function avatar(patient) {
-  const initials = patient.name.split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
-  return patient.photo
-    ? '<img class="avatar" src="' + escape(patient.photo) + '" alt="">'
+function avatar(client) {
+  const initials = client.name.split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
+  return client.photo
+    ? '<img class="avatar" src="' + escape(client.photo) + '" alt="">'
     : '<span class="avatar" aria-hidden="true">' + escape(initials) + '</span>';
 }
 
@@ -103,22 +103,22 @@ function empty(icon, headline, detail) {
 }
 
 function resultButton(session, attributes) {
-  const patient = byPatient(session.patient_id);
-  return '<button class="result" ' + attributes + '><span><strong>' + escape(patient.name) +
+  const client = byClient(session.patient_id);
+  return '<button class="result" ' + attributes + '><span><strong>' + escape(client.name) +
     '</strong> · ' + escape(session.title) + '</span><small>' + escape(sessionDate(session)) +
     (session.cancelled ? ' · Removed' : '') + '</small></button>';
 }
 
 function appointmentCard(session) {
-  const patient = byPatient(session.patient_id);
+  const client = byClient(session.patient_id);
   const earlier = data.appointments.findLast(other =>
-    !other.cancelled && other.patient_id === patient.id &&
+    !other.cancelled && other.patient_id === client.id &&
     (other.day < session.day || (other.day === session.day && other.start < session.start)));
   return '<article class="appointment" draggable="true" data-drag-appointment="' + session.id +
-    '"><div class="appointment-top">' + avatar(patient) +
-    '<div><h3>' + escape(patient.name) + '</h3><p class="muted">' + escape(session.title) +
+    '"><div class="appointment-top">' + avatar(client) +
+    '<div><h3>' + escape(client.name) + '</h3><p class="muted">' + escape(session.title) +
     '</p></div></div><div class="appointment-info"><p><strong>' + timeRange(session) +
-    '</strong> · ' + escape(patient.id) + '</p><p>' + escape(patient.contact || 'No contact details') +
+    '</strong> · ' + escape(client.id) + '</p><p>' + escape(client.contact || 'No contact details') +
     '</p><p>Last appointment ' + (earlier ? escape(displayDate(earlier.day)) : '—') +
     '</p></div>' + (session.summary ? '<p class="appointment-summary">' + escape(session.summary) + '</p>' : '') +
     '<div class="appointment-actions"><button class="quiet compact" data-edit="' + session.id +
@@ -146,7 +146,7 @@ function renderCalendar() {
       '" aria-pressed="' + (key === selectedDay) + '"><span class="day-number">' + date.getDate() +
       '</span>' + sessions.slice(0, 2).map(session => '<span class="event-pill" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
         session.id + '">' + session.start + ' ' +
-        escape(byPatient(session.patient_id).name) + '</span>').join('') +
+        escape(byClient(session.patient_id).name) + '</span>').join('') +
       (sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
       '</button>');
   }
@@ -169,14 +169,14 @@ function renderSearch() {
   const terms = query.split(/\s+/);
   const sessions = data.appointments.filter(session => {
     if (session.cancelled && !session.note_updated) return false;
-    const patient = byPatient(session.patient_id);
-    const searchable = [patient.name, patient.id, session.title, session.day, sessionDate(session), session.summary,
+    const client = byClient(session.patient_id);
+    const searchable = [client.name, client.id, session.title, session.day, sessionDate(session), session.summary,
       session.note_preview].join(' ').toLocaleLowerCase();
     return terms.every(term => searchable.includes(term));
   }).reverse();
   results.innerHTML = sessions.length ? sessions.map(session => resultButton(session,
     session.cancelled ? 'data-note="' + session.id + '"' : 'data-result="' + session.id + '"')).join('')
-    : empty('search', 'No matching sessions', 'Try a patient name, ID, session title or date.');
+    : empty('search', 'No matching sessions', 'Try a client name, ID, session title or date.');
 }
 
 function selectDay(day) {
@@ -248,16 +248,20 @@ function renderHistory() {
   $('[data-transfer="history-pdf"]').disabled = !currentSession;
   $('#new-note').disabled = !currentSession;
   if (!currentSession) {
-    $('#note-patient').innerHTML = '<h2>Patient details</h2><p class="muted">Select a session to see the patient profile.</p>';
-    $('#note-history').innerHTML = empty('notes', 'No session selected', 'Patient notes will appear here.');
+    $('#note-client').innerHTML = '<h2>Client details</h2><p class="muted">Select a session to see the client profile.</p>';
+    $('#note-history').innerHTML = empty('notes', 'No session selected', 'Client notes will appear here.');
     return;
   }
-  const patient = byPatient(currentSession.patient_id);
-  $('#note-patient').innerHTML = '<div class="profile">' + avatar(patient) + '<div><h2>' +
-    escape(patient.name) + '</h2><p class="muted">ID ' + escape(patient.id) + '</p>' +
-    (patient.contact ? '<p>' + escape(patient.contact) + '</p>' : '') +
-    (patient.details ? '<p class="muted">' + escape(patient.details) + '</p>' : '') + '</div></div>';
-  const sessions = data.appointments.filter(session => session.patient_id === patient.id && session.note_updated).reverse();
+  const client = byClient(currentSession.patient_id);
+  $('#note-client').innerHTML = '<div class="profile">' + avatar(client) + '<div><h2>' +
+    escape(client.name) + '</h2><p class="muted">ID ' + escape(client.id) + '</p>' +
+    (client.pronouns || client.age ? '<p class="profile-demographics">' +
+      (client.pronouns ? '<span>Pronouns · ' + escape(client.pronouns) + '</span>' : '') +
+      (client.age ? '<span>Age · ' + escape(client.age) + '</span>' : '') + '</p>' : '') +
+    (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
+    (client.contact ? '<p>' + escape(client.contact) + '</p>' : '') +
+    (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div></div>';
+  const sessions = data.appointments.filter(session => session.patient_id === client.id && session.note_updated).reverse();
   $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
     '<button class="history-item" data-note="' + session.id + '" aria-pressed="' +
     (session.id === currentSession.id) + '"><strong>' + escape(displayDate(session.day)) +
@@ -381,29 +385,30 @@ function showFormError(form, message = '') {
   error.hidden = !message;
 }
 
-function populatePatient() {
-  const patient = byPatient(appointmentFields.patient.value);
-  appointmentFields.name.value = patient?.name ?? '';
-  appointmentFields.patientId.value = patient?.id ?? '';
-  appointmentFields.patientId.readOnly = Boolean(patient);
-  appointmentFields.contact.value = patient?.contact ?? '';
-  appointmentFields.details.value = patient?.details ?? '';
+function populateClient() {
+  const client = byClient(appointmentFields.client.value);
+  appointmentFields.name.value = client?.name ?? '';
+  appointmentFields.clientId.value = client?.id ?? '';
+  appointmentFields.clientId.readOnly = Boolean(client);
+  appointmentFields.contact.value = client?.contact ?? '';
+  for (const key of ['pronouns', 'age', 'concerns']) appointmentFields[key].value = client?.[key] ?? '';
+  appointmentFields.details.value = client?.details ?? '';
   appointmentFields.photo.value = '';
-  patientPhoto = patient?.photo ?? '';
+  clientPhoto = client?.photo ?? '';
   photoVersion++;
   photoRead = Promise.resolve();
-  $('#remove-photo').hidden = !patientPhoto;
+  $('#remove-photo').hidden = !clientPhoto;
 }
 
-function openAppointment(session, patientId) {
+function openAppointment(session, clientId) {
   appointmentForm.reset();
   showFormError(appointmentForm);
   editingId = session?.id;
-  appointmentFields.patient.innerHTML = '<option value="">New patient</option>' + data.patients.map(patient =>
-    '<option value="' + escape(patient.id) + '">' + escape(patient.name + ' · ' + patient.id) + '</option>').join('');
-  appointmentFields.patient.value = session?.patient_id ?? patientId ?? '';
-  $('#patient-choice').hidden = Boolean(session);
-  populatePatient();
+  appointmentFields.client.innerHTML = '<option value="">New client</option>' + data.patients.map(client =>
+    '<option value="' + escape(client.id) + '">' + escape(client.name + ' · ' + client.id) + '</option>').join('');
+  appointmentFields.client.value = session?.patient_id ?? clientId ?? '';
+  $('#client-choice').hidden = Boolean(session);
+  populateClient();
   appointmentFields.title.value = session?.title ?? 'Individual therapy';
   appointmentFields.day.value = session?.day ?? selectedDay;
   appointmentFields.start.value = session?.start ?? '09:00';
@@ -414,7 +419,7 @@ function openAppointment(session, patientId) {
   appointmentDialog.showModal();
 }
 
-appointmentFields.patient.addEventListener('change', populatePatient);
+appointmentFields.client.addEventListener('change', populateClient);
 appointmentFields.photo.addEventListener('change', () => {
   const file = appointmentFields.photo.files[0];
   if (!file) return;
@@ -431,7 +436,7 @@ appointmentFields.photo.addEventListener('change', () => {
     reader.onloadend = () => {
       if (version === photoVersion) {
         if (typeof reader.result === 'string') {
-          patientPhoto = reader.result;
+          clientPhoto = reader.result;
           $('#remove-photo').hidden = false;
         } else {
           showFormError(appointmentForm, 'The photo could not be read.');
@@ -443,7 +448,7 @@ appointmentFields.photo.addEventListener('change', () => {
   });
 });
 $('#remove-photo').addEventListener('click', () => {
-  patientPhoto = '';
+  clientPhoto = '';
   appointmentFields.photo.value = '';
   photoVersion++;
   photoRead = Promise.resolve();
@@ -489,12 +494,15 @@ appointmentForm.addEventListener('submit', event => {
       title: appointmentFields.title.value,
       summary: appointmentFields.summary.value,
       patient: {
-        id: appointmentFields.patient.value,
-        newId: appointmentFields.patientId.value,
+        id: appointmentFields.client.value,
+        newId: appointmentFields.clientId.value,
         name: appointmentFields.name.value,
         contact: appointmentFields.contact.value,
         details: appointmentFields.details.value,
-        photo: patientPhoto
+        pronouns: appointmentFields.pronouns.value,
+        age: appointmentFields.age.value,
+        concerns: appointmentFields.concerns.value,
+        photo: clientPhoto
       }
     };
     const { id } = await api('appointments', 'POST', request);
@@ -524,11 +532,11 @@ $('#remove-form').addEventListener('submit', event => {
 });
 
 $('#new-note').addEventListener('click', () => {
-  const patientId = currentSession.patient_id;
-  const sessions = data.appointments.filter(session => session.patient_id === patientId &&
+  const clientId = currentSession.patient_id;
+  const sessions = data.appointments.filter(session => session.patient_id === clientId &&
     !session.cancelled && !session.note_updated);
   $('#unwritten-sessions').innerHTML = sessions.length ? sessions.map(session => resultButton(session,
-    'data-unwritten="' + session.id + '"')).join('') : '<p class="muted">Every scheduled session for this patient already has a note.</p>';
+    'data-unwritten="' + session.id + '"')).join('') : '<p class="muted">Every scheduled session for this client already has a note.</p>';
   sessionDialog.showModal();
 });
 $('#schedule-session').addEventListener('click', async () => {
@@ -584,7 +592,7 @@ for (const button of $$('[data-transfer]')) {
     const backup = transferMode === 'backup', restore = transferMode === 'restore';
     transferForm.reset();
     showFormError(transferForm);
-    $('#transfer-title').textContent = {backup:'Create encrypted backup',restore:'Restore backup','session-pdf':'Export session PDF','history-pdf':'Export patient history PDF'}[transferMode];
+    $('#transfer-title').textContent = {backup:'Create encrypted backup',restore:'Restore backup','session-pdf':'Export session PDF','history-pdf':'Export client history PDF'}[transferMode];
     for (const [id, visible] of [['transfer-pass',backup || restore],['transfer-repeat',backup],['transfer-file',restore],['transfer-confirm',restore]]) {
       const label = $('#'+id);
       label.hidden = !visible;
@@ -592,7 +600,7 @@ for (const button of $$('[data-transfer]')) {
     }
     $('#transfer-help').textContent = backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
       restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
-      'The downloaded PDF contains identifiable patient information and can be opened without a password.';
+      'The downloaded PDF contains identifiable client information and can be opened without a password.';
     transferDialog.showModal();
   });
 }
@@ -804,14 +812,34 @@ document.addEventListener('click', event => {
   }
 });
 
-$('#prev').addEventListener('click', () => {
-  month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+function moveMonth(direction) {
+  month = new Date(month.getFullYear(), month.getMonth() + direction, 1);
   renderCalendar();
-});
-$('#next').addEventListener('click', () => {
-  month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-  renderCalendar();
-});
+}
+$('#prev').addEventListener('click', () => moveMonth(-1));
+$('#next').addEventListener('click', () => moveMonth(1));
+
+let wheelDistance = 0;
+let wheelDirection = 0;
+let lastWheel = -Infinity;
+let monthMoved = false;
+monthGrid.addEventListener('wheel', event => {
+  if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  const now = performance.now();
+  const direction = Math.sign(event.deltaY);
+  if (now - lastWheel > 160 || direction !== wheelDirection) {
+    wheelDistance = 0;
+    monthMoved = false;
+  }
+  lastWheel = now;
+  wheelDirection = direction;
+  wheelDistance += Math.abs(event.deltaY) * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? monthGrid.clientHeight : 1);
+  if (!monthMoved && wheelDistance >= 40) {
+    moveMonth(direction);
+    monthMoved = true;
+  }
+}, { passive: false });
 $('#today').addEventListener('click', () => {
   $('#search').value = '';
   selectDay(localDay());

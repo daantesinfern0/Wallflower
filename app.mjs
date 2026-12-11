@@ -41,6 +41,8 @@ function appointment(data) {
   appointmentDay(day);
   const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!time.test(start) || !time.test(end) || start >= end) throw new Error('Choose an end time after the start time.');
+  const age = field(patient.age ?? '', 3);
+  if (age && (!/^\d+$/.test(age) || Number(age) > 130)) throw new Error('Enter an age between 0 and 130.');
   const photo = field(patient.photo, 1_200_000);
   if (photo && !/^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(photo)) {
     throw new Error('Choose a PNG, JPEG, WebP or GIF photo.');
@@ -53,6 +55,9 @@ function appointment(data) {
       id: patient.id ? field(patient.id, 88) : undefined,
       newId: patient.id || id ? undefined : field(patient.newId?.trim() || 'WF-' + randomUUID().slice(0, 8).toUpperCase(), 88),
       name: field(patient.name, 100, true).trim(),
+      pronouns: field(patient.pronouns ?? '', 80).trim(),
+      age: age ? String(Number(age)) : '',
+      concerns: field(patient.concerns ?? '', 2000),
       contact: field(patient.contact, 160),
       details: field(patient.details, 500),
       photo
@@ -189,7 +194,7 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     const databaseError = error.code?.startsWith('ERR_SQLITE');
     const message = databaseError
-      ? (String(error.message).includes('patients.id') ? 'That patient ID is already in use.' : 'The local database could not save this change.')
+      ? (String(error.message).includes('patients.id') ? 'That client ID is already in use.' : 'The local database could not save this change.')
       : error.message;
     send(400, { error: message });
   }

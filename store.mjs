@@ -26,10 +26,23 @@ export function openStore(filename) {
       singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL
     );
   `);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = db.prepare('PRAGMA table_info(patients)').all();
+    for (const name of ['pronouns', 'age', 'concerns']) {
+      if (!columns.some(column => column.name === name)) {
+        db.exec(`ALTER TABLE patients ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
   const putPreference = db.prepare('INSERT OR REPLACE INTO preferences VALUES (?, ?)');
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent')");
-  const addPatient = db.prepare('INSERT INTO patients VALUES (?, ?, ?, ?, ?)');
-  const updatePatient = db.prepare('UPDATE patients SET name=?, contact=?, details=?, photo=? WHERE id=?');
+  const addPatient = db.prepare('INSERT INTO patients (id,name,contact,details,photo,pronouns,age,concerns) VALUES (?,?,?,?,?,?,?,?)');
+  const updatePatient = db.prepare('UPDATE patients SET name=?, contact=?, details=?, photo=?, pronouns=?, age=?, concerns=? WHERE id=?');
   const addAppointment = db.prepare(`
     INSERT INTO appointments(patient_id,title,day,start,end,summary) VALUES (?,?,?,?,?,?)
   `);
@@ -73,7 +86,7 @@ export function openStore(filename) {
     restore(data) {
       const invalid = () => { throw new Error('The backup contains invalid workspace data.'); };
       const schema = {
-        patients: ['id','name','contact','details','photo'],
+        patients: ['id','name','contact','details','photo','pronouns','age','concerns'],
         appointments: ['id','patient_id','title','day','start','end','summary','cancelled'],
         notes: ['appointment_id','html','preview','updated']
       };
@@ -86,7 +99,8 @@ export function openStore(filename) {
         for (const [table, cols] of Object.entries(schema)) {
           if (!Array.isArray(data[table])) invalid();
           const insert = db.prepare('INSERT INTO '+table+' ('+cols.join(',')+') VALUES ('+cols.map(()=>'?').join(',')+')');
-          for (const row of data[table]) {
+          for (const record of data[table]) {
+            const row = table === 'patients' ? { pronouns: '', age: '', concerns: '', ...record } : record;
             if (!row || cols.some(c => (table === 'appointments' && c === 'id' || c === 'appointment_id')
               ? !Number.isSafeInteger(row[c]) || row[c] < 1 : c === 'cancelled' ? ![0,1].includes(row[c]) : typeof row[c] !== 'string')) invalid();
             if (table === 'appointments' && (!/^\d{4}-\d{2}-\d{2}$/.test(row.day) ||
@@ -115,11 +129,11 @@ export function openStore(filename) {
         if (id && !appointment) throw new Error('This appointment is no longer available.');
         const patientId = appointment?.patient_id ?? patient.id;
         if (patientId) {
-          if (updatePatient.run(patient.name, patient.contact, patient.details, patient.photo, patientId).changes !== 1) {
-            throw new Error('This patient could not be found.');
+          if (updatePatient.run(patient.name, patient.contact, patient.details, patient.photo, patient.pronouns, patient.age, patient.concerns, patientId).changes !== 1) {
+            throw new Error('This client could not be found.');
           }
         } else {
-          addPatient.run(patient.newId, patient.name, patient.contact, patient.details, patient.photo);
+          addPatient.run(patient.newId, patient.name, patient.contact, patient.details, patient.photo, patient.pronouns, patient.age, patient.concerns);
         }
         if (id) {
           db.prepare('UPDATE appointments SET title=?, day=?, start=?, end=?, summary=? WHERE id=?')

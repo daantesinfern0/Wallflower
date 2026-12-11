@@ -57,8 +57,8 @@ export async function printNotes(patient, sessions) {
     const sections = sessions.map(s => '<section><h2>' + escape(s.title) + '</h2><p class="date">' +
       escape(s.day + ' · ' + s.start + '–' + s.end) + '</p>' + noteMarkup(s.html) + '</section>').join('');
     const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>Session Notes</title><style>@page{size:A4;margin:19mm}body{font:11pt/1.55 Segoe UI,sans-serif;color:#25232a;overflow-wrap:anywhere}header{border-bottom:1px solid #aaa;padding-bottom:12pt}h1,h2,h3,.date{break-after:avoid}h1,h2,p{margin:0 0 6pt}section{margin-top:18pt}mark{background:#ffe397;print-color-adjust:exact}header p{white-space:pre-wrap}</style><header><h1>' +
-      escape(patient.name) + '</h1><p>Patient ID · ' + escape(patient.id) + '</p><p>' + escape(patient.contact) +
-      '</p><p>' + escape(patient.details) + '</p></header>' + sections;
+      escape(patient.name) + '</h1><p>Client ID · ' + escape(patient.id) + '</p><p>' + escape(patient.contact) +
+      '</p><p>' + escape(patient.details) + '</p>' + ['pronouns','age','concerns'].filter(k => patient[k]).map(k => '<p>' + k[0].toUpperCase() + k.slice(1) + ' · ' + escape(patient[k]) + '</p>').join('') + '</header>' + sections;
     return await renderPdf(edge,dir,html);
   } finally { await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200}); }
 }

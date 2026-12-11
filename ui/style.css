@@ -149,9 +149,12 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .editor mark { color: #252519; background: var(--highlight); }
 .note-status { border-top: 1px solid var(--line); padding: 9px 22px; min-height: 37px; font-size: 12px; }
 .notes-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; min-height: 0; }
-.patient-panel { background: var(--surface); padding: 16px; max-height: 28vh; overflow: auto; }
+.client-panel { background: var(--surface); padding: 16px; max-height: 28vh; overflow: auto; }
 .profile { align-items: flex-start; }
 .profile p { margin-top: 4px; font-size: 12px; white-space: pre-wrap; }
+.profile-demographics { display: flex; align-items: baseline; column-gap: 1rem; }
+.profile-demographics span:last-child { flex-shrink: 0; }
+.profile-demographics span:only-child { flex-shrink: 1; }
 .history-header { gap: 6px; }
 .history-header h2 { font-size: 16px; }
 .history-item { display: grid; gap: 5px; width: 100%; }

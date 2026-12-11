@@ -33,7 +33,7 @@
             </div>
             <button id="today" class="quiet">Today</button>
           </div>
-          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search patients or sessions" placeholder="Search patients or sessions"></label>
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Search clients or sessions"></label>
         </div>
         <div id="month-grid" class="month-grid"></div>
         <div id="search-results" class="search-results" hidden></div>
@@ -66,7 +66,7 @@
         <div id="note-empty" class="empty">
           <span class="empty-icon" data-icon="notes"></span>
           <h2>Choose a session</h2>
-          <p>Open a patient’s appointment to start or revisit a note.</p>
+          <p>Open a client’s appointment to start or revisit a note.</p>
           <button class="quiet" data-view="calendar">Go to calendar</button>
         </div>
         <div id="note-body" class="note-body" hidden>
@@ -79,10 +79,10 @@
           <footer id="note-status" class="note-status muted" role="status"></footer>
         </div>
       </section>
-      <aside class="notes-side" aria-label="Patient profile and note history">
-        <section class="panel patient-panel" id="note-patient"></section>
+      <aside class="notes-side" aria-label="Client profile and note history">
+        <section class="panel client-panel" id="note-client"></section>
         <section class="panel history-panel">
-          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export patient history PDF" aria-label="Export patient history PDF"></button></header>
+          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF"></button></header>
           <div id="note-history" class="note-history"></div>
         </section>
       </aside>
@@ -143,7 +143,7 @@
       <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
       <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
       <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
-      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all patients, appointments, notes and preferences on this device.</span></label>
+      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, notes and preferences on this device.</span></label>
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>
@@ -164,16 +164,21 @@
     <form id="appointment-form">
       <header class="dialog-heading"><h2 id="appointment-heading">New appointment</h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
       <div class="dialog-body">
-        <label id="patient-choice">Patient<select name="patient"></select></label>
+        <label id="client-choice">Client<select name="client"></select></label>
         <div class="form-row">
-          <label>Patient name<input name="name" maxlength="100" required></label>
-          <label>Patient ID<input name="patientId" maxlength="88" placeholder="Auto-generated"></label>
+          <label>Client name<input name="name" maxlength="100" required></label>
+          <label>Client ID<input name="clientId" maxlength="88" placeholder="Auto-generated"></label>
         </div>
         <div class="form-row">
           <label>Contact<input name="contact" maxlength="160" placeholder="Phone or email"></label>
-          <div class="photo-control"><label>Patient photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button></div>
+          <div class="photo-control"><label>Client photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button></div>
         </div>
-        <label>Patient details<textarea name="details" maxlength="500" rows="2"></textarea></label>
+        <div class="form-row">
+          <label>Pronouns<input name="pronouns" maxlength="80"></label>
+          <label>Age (years)<input name="age" type="number" min="0" max="130" step="1"></label>
+        </div>
+        <label>Concerns<textarea name="concerns" maxlength="2000" rows="2"></textarea></label>
+        <label>Client details<textarea name="details" maxlength="500" rows="2"></textarea></label>
         <label>Session title<input name="title" maxlength="100" required></label>
         <div class="form-row date-row">
           <label>Date<input type="date" name="day" required min="0001-01-01" max="9999-12-31"></label>
@@ -189,7 +194,7 @@
   <dialog id="remove-dialog">
     <form id="remove-form">
       <header class="dialog-heading"><h2>Remove this appointment?</h2></header>
-      <div class="dialog-body"><p>It will disappear from the calendar. Any saved session note will stay in the patient’s history.</p><p class="form-error" role="alert" hidden></p></div>
+      <div class="dialog-body"><p>It will disappear from the calendar. Any saved session note will stay in the client’s history.</p><p class="form-error" role="alert" hidden></p></div>
       <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Keep appointment</button><button type="submit" class="danger solid">Remove appointment</button></footer>
     </form>
   </dialog>
