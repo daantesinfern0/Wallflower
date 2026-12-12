@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
-import { backupLimit, decryptBackup, encryptBackup, printNotes } from './transfer.mjs';
+import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan } from './transfer.mjs';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
 mkdirSync(dataDir, { recursive: true });
@@ -26,6 +26,10 @@ function field(value, limit, required = false) {
     throw new Error('Please check the required fields and their lengths.');
   }
   return value;
+}
+
+function clientFilename(name) {
+  return name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100);
 }
 
 function appointmentDay(day) {
@@ -119,9 +123,12 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
-    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/backup','api/restore'].includes(path)) {
+    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/backup','api/restore'].includes(path)) {
       const active = access.getSession(request);
-      const body = await readBody(request, path === 'api/restore' ? Math.ceil(backupLimit*4/3)+8192 : 4096);
+      let limit = 4096;
+      if (path === 'api/restore') limit = Math.ceil(backupLimit * 4 / 3) + 8192;
+      if (path === 'api/plan-pdf') limit = 2_000_000;
+      const body = await readBody(request, limit);
       if (!await access.authorizeTransfer(request, body.password)) return locked();
       let bytes, filename;
       if (path === 'api/restore') {
@@ -134,11 +141,17 @@ const server = createServer(async (request, response) => {
       if (path === 'api/backup') {
         bytes = await encryptBackup(store.backup(),body.passphrase);
         filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
+      } else if (path === 'api/plan-pdf') {
+        const client = store.getClientProfile(field(body.clientId, 88, true));
+        if (!client) throw new Error('Choose a client first.');
+        const date = new Date().toLocaleDateString('en-CA');
+        bytes = await printTreatmentPlan(client, field(body.html, 500_000), date);
+        filename = clientFilename(client.name) + ' (' + date + ') Treatment Plan.pdf';
       } else {
         const {patient,sessions} = store.exportNotes(body.id,path === 'api/history-pdf');
         bytes = await printNotes(patient,sessions);
         const first = sessions[0].day, last = sessions.at(-1).day;
-        const name = patient.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,100);
+        const name = clientFilename(patient.name);
         filename = name+' ('+first+(last !== first ? ' to '+last : '')+') Session Notes.pdf';
       }
       if (access.getSession(request) !== active) return locked();

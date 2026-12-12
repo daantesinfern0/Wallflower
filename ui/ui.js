@@ -331,6 +331,7 @@ async function navigate(next, id, requestedPlan) {
     $('#note-empty').hidden = hasDocument;
     $('#save-note').textContent = planClientId ? 'Save plan' : 'Save note';
     $('[data-transfer="session-pdf"]').hidden = Boolean(planClientId);
+    $('[data-transfer="plan-pdf"]').hidden = !planClientId;
     for (const button of $$('[data-format], [data-template]')) button.disabled = !hasDocument;
     for (const button of $$('[data-template]')) button.hidden = Boolean(planClientId);
     updateView(next);
@@ -617,6 +618,13 @@ const passwordForm = $('#password-form');
 const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode;
+const transferTitles = {
+  backup: 'Create encrypted backup',
+  restore: 'Restore backup',
+  'session-pdf': 'Export session PDF',
+  'history-pdf': 'Export client history PDF',
+  'plan-pdf': 'Export treatment plan PDF'
+};
 for (const button of $$('[data-transfer]')) {
   button.addEventListener('click', async () => {
     if (!security.hasPassword) {
@@ -628,7 +636,7 @@ for (const button of $$('[data-transfer]')) {
     const backup = transferMode === 'backup', restore = transferMode === 'restore';
     transferForm.reset();
     showFormError(transferForm);
-    $('#transfer-title').textContent = {backup:'Create encrypted backup',restore:'Restore backup','session-pdf':'Export session PDF','history-pdf':'Export client history PDF'}[transferMode];
+    $('#transfer-title').textContent = transferTitles[transferMode];
     for (const [id, visible] of [['transfer-pass',backup || restore],['transfer-repeat',backup],['transfer-file',restore],['transfer-confirm',restore]]) {
       const label = $('#'+id);
       label.hidden = !visible;
@@ -645,7 +653,12 @@ transferForm.addEventListener('submit', event => {
   event.preventDefault();
   submitDialog(transferForm, async () => {
     const fields = transferForm.elements;
-    const body = {password:fields.password.value, id:currentSession?.id};
+    const body = { password: fields.password.value, id: currentSession?.id };
+    if (transferMode === 'plan-pdf') {
+      body.clientId = planClientId;
+      // Include the displayed template even before its first save or after a format upgrade.
+      body.html = cleanNote(editor.innerHTML, true);
+    }
     if (transferMode === 'backup' || transferMode === 'restore') body.passphrase = fields.passphrase.value;
     if (transferMode === 'backup' && body.passphrase !== fields.repeat.value) throw new Error('Backup passphrases do not match.');
     if (transferMode === 'restore') {

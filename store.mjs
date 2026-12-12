@@ -72,6 +72,9 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    getClientProfile(clientId) {
+      return db.prepare('SELECT id, name, age, pronouns, contact, concerns, details FROM patients WHERE id=?').get(clientId);
+    },
     getPlan(clientId) {
       return db.prepare('SELECT html, updated FROM treatment_plans WHERE client_id=?').get(clientId) ?? null;
     },

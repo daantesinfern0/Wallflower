@@ -42,25 +42,102 @@ export async function decryptBackup(bytes, passphrase) {
 }
 
 const escape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function noteMarkup(html) {
-  // Rebuild only attribute-free formatting tags. Everything else becomes plain text.
-  return html.split(/(<\/?(?:p|div|br|strong|b|em|i|u|mark|h3|ol|ul|li)\s*\/?>)/gi)
-    .map((part, i) => i % 2 ? part : part.replaceAll('<', '&lt;').replaceAll('>', '&gt;')).join('');
+function noteMarkup(html, structured = false) {
+  // Only emit known editor tags. Never pass arbitrary attributes or active content to Edge.
+  return html.split(/(<[^<>]*>)/g).map((part, index) => {
+    if (index % 2 === 0) return part.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    if (/^<\/?(?:p|div|br|strong|b|em|i|u|mark|h3|ol|ul|li)\s*\/?>$/i.test(part)) return part;
+    if (structured) {
+      if (/^<\/?(?:h2|h4|table|tbody|tr|td)>$/.test(part)) return part;
+      if (/^<td colspan="(?:[2-9]|1[0-2])">$/.test(part)) return part;
+      if (part === '<label contenteditable="false">') return '<span class="option">';
+      if (part === '</label>') return '</span>';
+      if (part === '<input type="checkbox">') return '<span class="box"></span>';
+      if (part === '<input type="checkbox" checked="">') return '<span class="box checked"></span>';
+    }
+    return escape(part);
+  }).join('');
 }
-export async function printNotes(patient, sessions) {
+
+const printStyles = `
+  @page { size: A4; margin: 19mm; }
+  body { font: 11pt/1.55 "Segoe UI", sans-serif; color: #25232a; overflow-wrap: anywhere; margin: 0; }
+  header { border-bottom: 1px solid #aaa; padding-bottom: 12pt; }
+  h1, h2, h3, h4, .date { break-after: avoid; }
+  h1, h2, p { margin: 0 0 6pt; }
+  section { margin-top: 18pt; }
+  mark { background: #ffe397; print-color-adjust: exact; }
+  header p { white-space: pre-wrap; }
+`;
+
+const planStyles = `
+  @page { margin: 16mm; }
+  body { font-size: 10.5pt; line-height: 1.4; print-color-adjust: exact; }
+  header { border-bottom: 2px solid #75668b; padding-bottom: 8pt; margin-bottom: 12pt; }
+  header h1 { font-size: 20pt; }
+  header p { margin: 3pt 0; }
+  .export-date { float: right; font-size: 9pt; color: #544966; margin-top: 6pt; }
+  h2 { margin: 10pt 0 4pt; color: #544966; font-size: 14pt; }
+  h3, h4 { margin: 8pt 0 4pt; font-size: 11pt; }
+  :is(h2,h3,h4) + p:has(> br:only-child) { margin: 0; line-height: 5pt; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; margin-bottom: 7pt; }
+  td { border: .7pt solid #97929e; padding: 4pt 5pt; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child:nth-last-child(2) { width: 29%; }
+  tr:has(> td:nth-child(3)):first-child, table:has(> tbody > tr:only-child > td:only-child) {
+    background: #eeeaf4; font-weight: 600;
+  }
+  table { break-inside: avoid; }
+  table + p { break-before: avoid; margin-bottom: 3pt; }
+  table:has(> tbody > tr:only-child > td:only-child), tr:first-child:not(:last-child), p:has(+ table) { break-after: avoid; }
+  table:has(tr:first-child > td:nth-child(3)) td { padding: 4pt; }
+  tr:first-child > td:first-child:nth-last-child(3) { width: 6%; }
+  tr:first-child > td:first-child:nth-last-child(6) { width: 11%; }
+  tr:first-child > td:nth-child(3):nth-last-child(4) { width: 7%; }
+  .option { display: inline-block; margin-right: 5pt; }
+  .box { display: inline-block; position: relative; width: 8pt; height: 8pt; border: 1pt solid #433b50; vertical-align: -1pt; }
+  .checked::after {
+    content: ""; position: absolute; left: 2pt; top: 0; width: 3pt; height: 5.5pt;
+    border: solid #20182c; border-width: 0 1.6pt 1.6pt 0; transform: rotate(45deg);
+  }
+`;
+
+export function printTreatmentPlan(client, html, date) {
+  const fields = [
+    ['Name', client.name], ['Client ID', client.id], ['Age', client.age],
+    ['Pronouns', client.pronouns], ['Contact', client.contact],
+    ['Concerns', client.concerns], ['Client details', client.details]
+  ];
+  const profile = fields.filter(([, value]) => value !== '' && value != null)
+    .map(([label, value]) => '<p><strong>' + label + '</strong> · ' + escape(value) + '</p>').join('');
+  const header = '<header><span class="export-date">Exported ' + escape(date) +
+    '</span><h1>Treatment Plan</h1>' + profile + '</header>';
+  return printDocument('Treatment Plan', header + noteMarkup(html, true), planStyles);
+}
+
+export function printNotes(patient, sessions) {
+  const sections = sessions.map(s => '<section><h2>' + escape(s.title) + '</h2><p class="date">' +
+    escape(s.day + ' · ' + s.start + '–' + s.end) + '</p>' + noteMarkup(s.html) + '</section>').join('');
+  const header = '<header><h1>' + escape(patient.name) + '</h1><p>Client ID · ' + escape(patient.id) +
+    '</p><p>' + escape(patient.contact) + '</p><p>' + escape(patient.details) + '</p>' +
+    ['pronouns','age','concerns'].filter(k => patient[k]).map(k =>
+      '<p>' + k[0].toUpperCase() + k.slice(1) + ' · ' + escape(patient[k]) + '</p>').join('') + '</header>';
+  return printDocument('Session Notes', header + sections);
+}
+
+async function printDocument(title, body, styles = '') {
   const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
     .filter(Boolean).map(root => join(root,'Microsoft','Edge','Application','msedge.exe')).find(existsSync);
   if (!edge) throw new Error('Microsoft Edge is required to generate PDFs.');
   const dir = await mkdtemp(join(tmpdir(),'wallflower-print-'));
   try {
-
-    const sections = sessions.map(s => '<section><h2>' + escape(s.title) + '</h2><p class="date">' +
-      escape(s.day + ' · ' + s.start + '–' + s.end) + '</p>' + noteMarkup(s.html) + '</section>').join('');
-    const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>Session Notes</title><style>@page{size:A4;margin:19mm}body{font:11pt/1.55 Segoe UI,sans-serif;color:#25232a;overflow-wrap:anywhere}header{border-bottom:1px solid #aaa;padding-bottom:12pt}h1,h2,h3,.date{break-after:avoid}h1,h2,p{margin:0 0 6pt}section{margin-top:18pt}mark{background:#ffe397;print-color-adjust:exact}header p{white-space:pre-wrap}</style><header><h1>' +
-      escape(patient.name) + '</h1><p>Client ID · ' + escape(patient.id) + '</p><p>' + escape(patient.contact) +
-      '</p><p>' + escape(patient.details) + '</p>' + ['pronouns','age','concerns'].filter(k => patient[k]).map(k => '<p>' + k[0].toUpperCase() + k.slice(1) + ' · ' + escape(patient[k]) + '</p>').join('') + '</header>' + sections;
-    return await renderPdf(edge,dir,html);
-  } finally { await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200}); }
+    const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" ' +
+      'content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>' + title +
+      '</title><style>' + printStyles + styles + '</style><body>' + body + '</body>';
+    return await renderPdf(edge, dir, html);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 }
 
 async function renderPdf(edge, profile, html) {
