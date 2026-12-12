@@ -22,6 +22,10 @@ export function openStore(filename) {
       html TEXT NOT NULL, preview TEXT NOT NULL, updated TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS treatment_plans (
+      client_id TEXT PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
+      html TEXT NOT NULL, updated TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS workspace_password (
       singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL
     );
@@ -68,6 +72,15 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    getPlan(clientId) {
+      return db.prepare('SELECT html, updated FROM treatment_plans WHERE client_id=?').get(clientId) ?? null;
+    },
+    savePlan(clientId, html) {
+      const updated = new Date().toISOString();
+      db.prepare('INSERT INTO treatment_plans VALUES (?,?,?) ON CONFLICT(client_id) DO UPDATE SET html=excluded.html, updated=excluded.updated')
+        .run(clientId, html, updated);
+      return { updated };
+    },
     exportNotes(id, history) {
       const patient = db.prepare('SELECT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.id=?').get(id);
       if (!patient) throw new Error('Choose a session first.');
@@ -79,6 +92,7 @@ export function openStore(filename) {
     backup() {
       return transaction(() => ({
         patients: db.prepare('SELECT * FROM patients').all(),
+        treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
         appointments: db.prepare('SELECT * FROM appointments').all(),
         notes: db.prepare('SELECT * FROM notes').all(), preferences: getAppearance()
       }));
@@ -88,7 +102,8 @@ export function openStore(filename) {
       const schema = {
         patients: ['id','name','contact','details','photo','pronouns','age','concerns'],
         appointments: ['id','patient_id','title','day','start','end','summary','cancelled'],
-        notes: ['appointment_id','html','preview','updated']
+        notes: ['appointment_id','html','preview','updated'],
+        treatment_plans: ['client_id','html','updated']
       };
       if (!data?.preferences || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) invalid();
       for (const [k,v] of Object.entries(data.preferences)) {
@@ -97,6 +112,7 @@ export function openStore(filename) {
       transaction(() => {
         db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences');
         for (const [table, cols] of Object.entries(schema)) {
+          if (table === 'treatment_plans' && data[table] === undefined) continue;
           if (!Array.isArray(data[table])) invalid();
           const insert = db.prepare('INSERT INTO '+table+' ('+cols.join(',')+') VALUES ('+cols.map(()=>'?').join(',')+')');
           for (const record of data[table]) {

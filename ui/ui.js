@@ -1,3 +1,4 @@
+import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 
 const icons = {
@@ -49,6 +50,17 @@ let month = new Date(dateFor(today).getFullYear(), dateFor(today).getMonth(), 1)
 let data = { patients: [], appointments: [], preferences: {} };
 let view = 'calendar';
 let currentSession;
+let planClientId;
+const planRoute = clientId => 'treatment-plan?client=' + encodeURIComponent(clientId);
+const previousPlanTemplate = [
+  ['What brings the client here?', 'What would the client like to change? Record their own words and what matters most to them.'],
+  ['Context and support', 'Note relevant turning points, relationships, health history and past care. What has helped already?'],
+  ['Working understanding', 'What seems to trigger or sustain the difficulty? Distinguish the client’s account from observations and questions to explore.'],
+  ['Safety and follow-up', 'Record concerns discussed, available supports and any agreed follow-up or referral.'],
+  ['Goals agreed together', 'For each priority, describe a change the client would notice, a first step and how progress will be reviewed.'],
+  ['Focus for upcoming sessions', 'For each planned session, link a goal to an activity or practice. Note what might help or get in the way.'],
+  ['Review and revisions', 'Review date: ____. What has shifted since the last review? What will we continue or change?']
+].map(([heading, prompt]) => '<h3>' + heading + '</h3><p>' + prompt + '</p>').join('');
 let editingId;
 let clientPhoto = '';
 let photoRead = Promise.resolve();
@@ -245,14 +257,17 @@ monthGrid.addEventListener('drop', async event => {
 });
 
 function renderHistory() {
+  const clientId = planClientId ?? currentSession?.patient_id;
+  $('#pinned-plan').hidden = !clientId;
+  $('#pinned-plan').setAttribute('aria-pressed', String(Boolean(planClientId)));
   $('[data-transfer="history-pdf"]').disabled = !currentSession;
-  $('#new-note').disabled = !currentSession;
-  if (!currentSession) {
+  $('#new-note').disabled = !clientId;
+  if (!clientId) {
     $('#note-client').innerHTML = '<h2>Client details</h2><p class="muted">Select a session to see the client profile.</p>';
     $('#note-history').innerHTML = empty('notes', 'No session selected', 'Client notes will appear here.');
     return;
   }
-  const client = byClient(currentSession.patient_id);
+  const client = byClient(clientId);
   $('#note-client').innerHTML = '<div class="profile">' + avatar(client) + '<div><h2>' +
     escape(client.name) + '</h2><p class="muted">ID ' + escape(client.id) + '</p>' +
     (client.pronouns || client.age ? '<p class="profile-demographics">' +
@@ -261,10 +276,11 @@ function renderHistory() {
     (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
     (client.contact ? '<p>' + escape(client.contact) + '</p>' : '') +
     (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div></div>';
-  const sessions = data.appointments.filter(session => session.patient_id === client.id && session.note_updated).reverse();
+  const sessions = data.appointments.filter(session => session.patient_id === client.id &&
+    (session.note_updated || (planClientId && session === currentSession && !session.cancelled))).reverse();
   $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
     '<button class="history-item" data-note="' + session.id + '" aria-pressed="' +
-    (session.id === currentSession.id) + '"><strong>' + escape(displayDate(session.day)) +
+    (!planClientId && session.id === currentSession?.id) + '"><strong>' + escape(displayDate(session.day)) +
     ' · ' + session.start + '</strong><p>' + escape(session.title) + (session.cancelled ? ' · Removed from calendar' : '') +
     '</p><p>' + escape(session.note_preview || 'Empty note') + '</p></button>').join('')
     : empty('notes', 'No saved notes yet', 'Save a session note to add it to this history.');
@@ -281,27 +297,42 @@ function updateView(next) {
   if (next === 'notes') renderHistory();
 }
 
-async function navigate(next, id) {
+async function navigate(next, id, requestedPlan) {
   if (changingView) return;
   changingView = true;
   try {
     if (view === 'notes' && !(await flushNote())) return;
-    if (id && id !== currentSession?.id) {
-      const session = byAppointment(id);
-      if (!session) throw new Error('This session could not be found.');
-      const note = await api('notes/' + id);
+    if (requestedPlan || (id && (id !== currentSession?.id || planClientId))) {
+      const session = requestedPlan
+        ? (currentSession?.patient_id === requestedPlan ? currentSession : data.appointments.findLast(s => s.patient_id === requestedPlan))
+        : byAppointment(id);
+      if (!requestedPlan && !session) throw new Error('This session could not be found.');
+      const note = await api(requestedPlan ? planRoute(requestedPlan) : 'notes/' + id);
+      planClientId = requestedPlan;
       currentSession = session;
-      noteEditor.setContent(note?.html ?? '');
+      let content = note?.html ?? '';
+      if (requestedPlan && content.startsWith('<article data-plan-version="2">')) {
+        content = upgradePlan(content);
+      } else if (requestedPlan && !content.startsWith('<article data-plan-version="3">')) {
+        const priorEntries = content && content !== previousPlanTemplate
+          ? '<h3>Previous plan entries</h3>' + content : '';
+        content = treatmentPlan + priorEntries;
+      }
+      noteEditor.setContent(content, Boolean(requestedPlan));
       editor.classList.toggle('blank', !editor.textContent.trim());
       noteRevision = 0;
       savedRevision = 0;
-      $('#note-title').textContent = session.title;
-      $('#note-date').textContent = sessionDate(session) + (session.cancelled ? ' · Removed from calendar' : '');
+      $('#note-title').textContent = requestedPlan ? 'Treatment Plan' : session.title;
+      $('#note-date').textContent = requestedPlan ? byClient(requestedPlan).name : sessionDate(session) + (session.cancelled ? ' · Removed from calendar' : '');
       $('#note-status').textContent = note ? 'Saved on this computer' : 'Changes save automatically as you type.';
     }
-    $('#note-body').hidden = !currentSession;
-    $('#note-empty').hidden = Boolean(currentSession);
-    for (const button of $$('[data-format], [data-template]')) button.disabled = !currentSession;
+    const hasDocument = Boolean(currentSession || planClientId);
+    $('#note-body').hidden = !hasDocument;
+    $('#note-empty').hidden = hasDocument;
+    $('#save-note').textContent = planClientId ? 'Save plan' : 'Save note';
+    $('[data-transfer="session-pdf"]').hidden = Boolean(planClientId);
+    for (const button of $$('[data-format], [data-template]')) button.disabled = !hasDocument;
+    for (const button of $$('[data-template]')) button.hidden = Boolean(planClientId);
     updateView(next);
   } catch (error) {
     notify(error.message);
@@ -311,7 +342,7 @@ async function navigate(next, id) {
 }
 
 function markDirty() {
-  if (!currentSession) return;
+  if (!currentSession && !planClientId) return;
   editor.classList.toggle('blank', !editor.textContent.trim());
   noteRevision++;
   $('#note-status').textContent = 'Saving…';
@@ -321,18 +352,23 @@ function markDirty() {
 
 async function flushNote() {
   clearTimeout(noteTimer);
-  if (!currentSession) return true;
+  if (!currentSession && !planClientId) return true;
   if (saveInFlight) await saveInFlight;
   if (noteRevision === savedRevision) return true;
   if (saveInFlight) return flushNote();
   const session = currentSession;
   const revision = noteRevision;
   const preview = editor.innerText.replace(/\s+/g, ' ').trim().slice(0, 240);
-  const html = preview ? cleanNote(editor.innerHTML) : '';
-  saveInFlight = api('notes/' + session.id, 'PUT', { html, preview }).then(({ updated }) => {
+  const html = planClientId
+    ? '<article data-plan-version="3">' + cleanNote(editor.innerHTML, true) + '</article>'
+    : preview ? cleanNote(editor.innerHTML) : '';
+  const plan = planClientId;
+  saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview }).then(({ updated }) => {
     savedRevision = revision;
-    session.note_preview = preview;
-    session.note_updated = updated;
+    if (!plan) {
+      session.note_preview = preview;
+      session.note_updated = updated;
+    }
     renderHistory();
     $('#note-status').textContent = noteRevision === revision ? 'Saved on this computer' : 'Saving…';
     return true;
@@ -350,11 +386,11 @@ window.addEventListener('beforeunload', event => {
   if (workspaceOpen && noteRevision !== savedRevision) event.preventDefault();
 });
 $('#save-note').addEventListener('click', () => {
-  if (!noteRevision && !currentSession.note_updated) markDirty();
+  if (!noteRevision && (planClientId || !currentSession.note_updated)) markDirty();
   flushNote();
 });
 document.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && currentSession) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && (currentSession || planClientId)) {
     event.preventDefault();
     $('#save-note').click();
   }
@@ -459,7 +495,7 @@ $('#remove-photo').addEventListener('click', () => {
 async function reloadData() {
   data = await api('state');
   currentSession = currentSession && byAppointment(currentSession.id);
-  if (currentSession) {
+  if (currentSession && !planClientId) {
     $('#note-title').textContent = currentSession.title;
     $('#note-date').textContent = sessionDate(currentSession) + (currentSession.cancelled ? ' · Removed from calendar' : '');
   }
@@ -532,7 +568,7 @@ $('#remove-form').addEventListener('submit', event => {
 });
 
 $('#new-note').addEventListener('click', () => {
-  const clientId = currentSession.patient_id;
+  const clientId = planClientId ?? currentSession.patient_id;
   const sessions = data.appointments.filter(session => session.patient_id === clientId &&
     !session.cancelled && !session.note_updated);
   $('#unwritten-sessions').innerHTML = sessions.length ? sessions.map(session => resultButton(session,
@@ -542,7 +578,7 @@ $('#new-note').addEventListener('click', () => {
 $('#schedule-session').addEventListener('click', async () => {
   if (!(await flushNote())) return;
   sessionDialog.close();
-  openAppointment(null, currentSession.patient_id);
+  openAppointment(null, planClientId ?? currentSession.patient_id);
 });
 
 function applyPreferences(theme, accent) {
@@ -696,7 +732,7 @@ function reloadLocked() {
   workspaceOpen = false;
   clearTimeout(idleTimer);
   clearTimeout(pulseTimer);
-  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id }));
+  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id, planClientId }));
   hideWorkspace();
   history.replaceState(null, '', '#locked');
   location.reload();
@@ -775,7 +811,7 @@ async function openWorkspace() {
   $('.app-header').hidden = false;
   $('.workspace').hidden = false;
   if (resume?.day) selectDay(resume.day);
-  await navigate(resume?.view ?? 'calendar', resume?.id);
+  await navigate(resume?.view ?? 'calendar', resume?.id, resume?.planClientId);
   workspaceOpen = true;
   lastActivity = security.activeAt;
   lastPulse = lastActivity;
@@ -846,6 +882,8 @@ $('#today').addEventListener('click', () => {
 });
 $('#new-appointment').addEventListener('click', () => openAppointment());
 $('#search').addEventListener('input', renderSearch);
+$('#pinned-plan').addEventListener('click', () => navigate('notes', undefined, planClientId ?? currentSession.patient_id));
+
 
 try {
   security = await api('security');

@@ -17,6 +17,7 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
 
@@ -173,6 +174,11 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     const note = /^api\/notes\/(\d+)$/.exec(path);
+    if (path.startsWith('api/treatment-plan?')) {
+      const clientId = field(new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('client'), 88, true);
+      if (method === 'GET') return send(200, store.getPlan(clientId));
+      if (method === 'PUT') return await protectedBody(({ html }) => send(200, store.savePlan(clientId, field(html, 500_000))));
+    }
     if (note) {
       const id = Number(note[1]);
       if (method === 'GET') return send(200, store.getNote(id));

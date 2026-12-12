@@ -80,9 +80,10 @@
         </div>
       </section>
       <aside class="notes-side" aria-label="Client profile and note history">
-        <section class="panel client-panel" id="note-client"></section>
+        <section class="panel client-panel"><div id="note-client"></div></section>
         <section class="panel history-panel">
           <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF"></button></header>
+          <button id="pinned-plan" class="history-item" hidden><strong>Treatment Plan</strong></button>
           <div id="note-history" class="note-history"></div>
         </section>
       </aside>

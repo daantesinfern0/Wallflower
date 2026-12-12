@@ -9,7 +9,9 @@ const templates = {
   DAP: ['Data', 'Assessment', 'Plan']
 };
 
-export function cleanNote(html) {
+const planTags = new Set(['h2','h4','table','tbody','tr','td','label']);
+
+export function cleanNote(html, structured = false) {
   const source = document.createElement('template');
   const output = document.createElement('template');
   source.innerHTML = html;
@@ -21,7 +23,14 @@ export function cleanNote(html) {
       }
       if (node.nodeType !== Node.ELEMENT_NODE || discard.has(node.localName)) continue;
       let destination = target;
-      const tags = allowed.has(node.localName) ? [node.localName] : [];
+      if (structured && node.localName === 'input' && node.type === 'checkbox') {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.toggleAttribute('checked', node.hasAttribute('checked'));
+        target.append(checkbox);
+        continue;
+      }
+      const tags = allowed.has(node.localName) || (structured && planTags.has(node.localName)) ? [node.localName] : [];
       if (node.localName === 'span') {
         const { backgroundColor, fontWeight, fontStyle, textDecorationLine } = node.style;
         if (backgroundColor && backgroundColor !== 'transparent') tags.push('mark');
@@ -31,6 +40,8 @@ export function cleanNote(html) {
       }
       for (const tag of tags) {
         const element = document.createElement(tag);
+        if (tag === 'label') element.contentEditable = 'false';
+        if (tag === 'td' && node.colSpan > 1) element.colSpan = Math.min(node.colSpan, 12);
         destination.append(element);
         destination = element;
       }
@@ -203,6 +214,10 @@ export function createNoteEditor(editor, onChange) {
   }
 
   current = snapshot();
+  editor.addEventListener('change', event => {
+    const box = event.target;
+    if (box.matches('input[type="checkbox"]')) edit(() => box.toggleAttribute('checked', box.checked));
+  });
   editor.addEventListener('beforeinput', event => {
     if (editing) return;
     const range = editorRange(editor);
@@ -258,8 +273,8 @@ export function createNoteEditor(editor, onChange) {
   });
 
   return {
-    setContent(html) {
-      editor.innerHTML = cleanNote(html);
+    setContent(html, structured = false) {
+      editor.innerHTML = cleanNote(html, structured);
       undo.length = 0;
       redo.length = 0;
       beforeInput = undefined;
