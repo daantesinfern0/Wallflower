@@ -311,9 +311,9 @@ async function navigate(next, id, requestedPlan) {
       planClientId = requestedPlan;
       currentSession = session;
       let content = note?.html ?? '';
-      if (requestedPlan && content.startsWith('<article data-plan-version="2">')) {
+      if (requestedPlan && /^<article data-plan-version="[23]">/.test(content)) {
         content = upgradePlan(content);
-      } else if (requestedPlan && !content.startsWith('<article data-plan-version="3">')) {
+      } else if (requestedPlan && !content.startsWith('<article data-plan-version="4">')) {
         const priorEntries = content && content !== previousPlanTemplate
           ? '<h3>Previous plan entries</h3>' + content : '';
         content = treatmentPlan + priorEntries;
@@ -361,7 +361,7 @@ async function flushNote() {
   const revision = noteRevision;
   const preview = editor.innerText.replace(/\s+/g, ' ').trim().slice(0, 240);
   const html = planClientId
-    ? '<article data-plan-version="3">' + cleanNote(editor.innerHTML, true) + '</article>'
+    ? '<article data-plan-version="4">' + cleanNote(editor.innerHTML, true) + '</article>'
     : preview ? cleanNote(editor.innerHTML) : '';
   const plan = planClientId;
   saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview }).then(({ updated }) => {

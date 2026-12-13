@@ -1,3 +1,39 @@
+function grid(rows, columns) {
+  const row = '<tr>' + '<td><br></td>'.repeat(columns) + '</tr>';
+  return '<table class="ipm-grid"><tbody>' + row.repeat(rows) + '</tbody></table>';
+}
+
+const ipmModel = `
+<div class="ipm-model">
+<h4>IPM Model</h4>
+<p>1. Identify and List Client Concerns</p>
+${grid(4, 4)}
+<p>2. Organize Concerns and Logical Thematic Groupings</p>
+${grid(2, 4)}
+<p>3. Theoretical Inferences: Attach Thematic Groupings to Inferred Areas of Difficulty</p>
+<p><strong>Critical incidents (s):</strong></p>
+${grid(5, 5)}
+<p>4. Narrowed Inferences</p>
+${grid(4, 1)}
+</div>`;
+
+const processQuestions = [
+  'What has been most difficult about the sessions so far? (Are you “working harder” than the client?)',
+  'What issues related to ethics, transference, or countertransference have you faced or might you face?',
+  'What practical challenges might arise with space, logistics, timing, or other arrangements?',
+  'How will you prepare for or resolve these issues?'
+].map(question => '<p class="plan-question"><strong>' + question + '</strong></p><p><br></p>').join('');
+
+function completedSession(number) {
+  return `<p>Session No.: ${number}</p>
+<table><tbody>
+<tr><td>Goal(s) focused on:</td><td><br></td></tr>
+<tr><td>Intervention/Activities/Resources utilized:</td><td><br></td></tr>
+<tr><td>Progress achieved:</td><td><br></td></tr>
+<tr><td>Any challenges encountered:</td><td><br></td></tr>
+</tbody></table>`;
+}
+
 export const treatmentPlan = `
 <p>Date Updated:</p>
 <h2>Identifying Information</h2>
@@ -141,6 +177,7 @@ export const treatmentPlan = `
 <tr><td>Perpetuating Factors</td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td>Protective Factors</td><td><br></td><td><br></td><td><br></td></tr>
 </tbody></table>
+${ipmModel}
 <h4>Needs and Priorities</h4>
 <p><br></p>
 <h2>Treatment goals</h2>
@@ -162,33 +199,32 @@ export const treatmentPlan = `
 </tbody></table>
 <h3>Session Mapping</h3>
 <p><br></p>
-<h4>Completed sessions</h4>
-<p><br></p>
-<p>Session No.: 1</p>
-<table><tbody>
-<tr><td>Goal(s) focused on:</td><td><br></td></tr>
-<tr><td>Intervention/Activities/Resources utilized:</td><td><br></td></tr>
-<tr><td>Progress achieved:</td><td><br></td></tr>
-<tr><td>Any challenges encountered:</td><td><br></td></tr>
-</tbody></table>
-<p>[Duplicate table for every completed session and fill in relevant information.]</p>
-<h4>Future sessions</h4>
-<p><br></p>
-<p>Session No.: 6</p>
-<table><tbody>
-<tr><td>Target Goal:</td><td><br></td></tr>
-<tr><td>Planned Intervention/Activity/Resources:</td><td><br></td></tr>
-<tr><td>Anticipated outcome &amp; obstacles:</td><td><br></td></tr>
-</tbody></table>
-<p>[Duplicate table for 2-3 upcoming sessions and fill in relevant information.]</p>
+<h4 class="completed-sessions">Completed sessions</h4>
+${completedSession(1)}
 <h2>Process Analysis</h2>
-<p><br></p>
+${processQuestions}
 `;
 
-export function upgradePlan(html) {
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  const plan = template.content.querySelector('article');
+export function addCompletedSession(heading) {
+  let last = heading;
+  let count = 0;
+  let highestNumber = 0;
+  for (let node = heading.nextElementSibling; node && !node.matches('h2,h3,h4'); node = node.nextElementSibling) {
+    if (node.matches('table')) {
+      last = node;
+      count++;
+    }
+    const match = node.textContent.trim().match(/^Session No\.:\s*(\d+)/);
+    if (match) highestNumber = Math.max(highestNumber, Number(match[1]));
+  }
+  last.insertAdjacentHTML('afterend', completedSession(Math.max(count, highestNumber) + 1));
+  const label = last.nextElementSibling;
+  const firstAnswer = label.nextElementSibling.rows[0].cells[1];
+  getSelection().collapse(firstAnswer, 0);
+  label.scrollIntoView({ block: 'center' });
+}
+
+function upgradeVersionTwo(plan) {
   const previous = [];
   for (const field of Array.from(plan.children).slice(0, 2)) {
     if (!field.matches('p')) continue;
@@ -215,5 +251,60 @@ export function upgradePlan(html) {
       cell.textContent = 'Homicidality';
     }
   }
+}
+
+function isEmptyFutureTable(table) {
+  const labels = ['Target Goal:', 'Planned Intervention/Activity/Resources:', 'Anticipated outcome & obstacles:'];
+  return table?.matches('table') && table.rows.length === labels.length &&
+    Array.from(table.rows).every((row, index) => row.cells.length === 2 &&
+      row.cells[0].textContent.trim() === labels[index] && !row.cells[1].textContent.trim());
+}
+
+function removeFutureSessions(plan, heading) {
+  const archived = [];
+  let node = heading.nextElementSibling;
+  heading.remove();
+  while (node && !node.matches('h2,h3,h4')) {
+    const next = node.nextElementSibling;
+    // Only discard the empty example. Keep any answers or additional entries.
+    if (node.textContent.trim() === 'Session No.: 6' && isEmptyFutureTable(next)) {
+      node.remove();
+      node = next.nextElementSibling;
+      next.remove();
+      continue;
+    }
+    node.remove();
+    if (node.textContent.trim()) archived.push(node);
+    node = next;
+  }
+  if (archived.length) {
+    plan.insertAdjacentHTML('beforeend', '<h3>Previous planning entries</h3>');
+    plan.append(...archived);
+  }
+}
+
+export function upgradePlan(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const plan = template.content.querySelector('article');
+  if (plan.dataset.planVersion === '2') upgradeVersionTwo(plan);
+  for (const paragraph of plan.querySelectorAll(':scope > p')) {
+    if (/^\[Duplicate table for (every completed session|2-3 upcoming sessions) and fill in relevant information\.\]$/.test(paragraph.textContent.trim())) {
+      paragraph.remove();
+    }
+  }
+  const headings = Array.from(plan.querySelectorAll('h2,h3,h4'));
+  const findHeading = text => headings.find(node => node.textContent.trim() === text);
+  const future = findHeading('Future sessions');
+  if (future) removeFutureSessions(plan, future);
+  findHeading('Completed sessions')?.classList.add('completed-sessions');
+  const model = findHeading('4-P Model');
+  if (model) {
+    let table = model.nextElementSibling;
+    while (table && !table.matches('table,h2,h3,h4')) table = table.nextElementSibling;
+    if (table?.matches('table')) table.insertAdjacentHTML('afterend', ipmModel);
+    else model.insertAdjacentHTML('afterend', ipmModel);
+  }
+  findHeading('Process Analysis')?.insertAdjacentHTML('afterend', processQuestions);
   return plan.innerHTML;
 }

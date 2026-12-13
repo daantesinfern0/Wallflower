@@ -48,6 +48,8 @@ function noteMarkup(html, structured = false) {
     if (index % 2 === 0) return part.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     if (/^<\/?(?:p|div|br|strong|b|em|i|u|mark|h3|ol|ul|li)\s*\/?>$/i.test(part)) return part;
     if (structured) {
+      if (part === '<h4 class="completed-sessions">') return '<h4>';
+      if (part === '<div class="ipm-model">' || part === '<table class="ipm-grid">' || part === '<p class="plan-question">') return part;
       if (/^<\/?(?:h2|h4|table|tbody|tr|td)>$/.test(part)) return part;
       if (/^<td colspan="(?:[2-9]|1[0-2])">$/.test(part)) return part;
       if (part === '<label contenteditable="false">') return '<span class="option">';
@@ -94,6 +96,13 @@ const planStyles = `
   tr:first-child > td:first-child:nth-last-child(3) { width: 6%; }
   tr:first-child > td:first-child:nth-last-child(6) { width: 11%; }
   tr:first-child > td:nth-child(3):nth-last-child(4) { width: 7%; }
+  .ipm-model { break-inside: avoid; }
+  .ipm-model p { break-before: auto; break-after: avoid; }
+  table.ipm-grid tr:first-child { background: transparent; font-weight: normal; }
+  table.ipm-grid tr:nth-child(2):last-child td,
+  table.ipm-grid:has(tr:nth-child(5)) tr:nth-child(2) td { height: 28pt; }
+  p.plan-question { margin: 10pt 0 5pt; break-after: avoid; }
+  p.plan-question + p { min-height: 22pt; }
   .option { display: inline-block; margin-right: 5pt; }
   .box { display: inline-block; position: relative; width: 8pt; height: 8pt; border: 1pt solid #433b50; vertical-align: -1pt; }
   .checked::after {

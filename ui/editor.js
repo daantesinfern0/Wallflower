@@ -1,3 +1,5 @@
+import { addCompletedSession } from './treatment-plan.js';
+
 const allowed = new Set(['p', 'div', 'br', 'b', 'strong', 'i', 'em', 'u', 'mark', 'h3', 'ul', 'ol', 'li']);
 const discard = new Set(['script', 'style', 'iframe', 'template']);
 const inlineFormats = {
@@ -10,6 +12,7 @@ const templates = {
 };
 
 const planTags = new Set(['h2','h4','table','tbody','tr','td','label']);
+const planClasses = { h4: 'completed-sessions', div: 'ipm-model', table: 'ipm-grid', p: 'plan-question' };
 
 export function cleanNote(html, structured = false) {
   const source = document.createElement('template');
@@ -22,6 +25,7 @@ export function cleanNote(html, structured = false) {
         continue;
       }
       if (node.nodeType !== Node.ELEMENT_NODE || discard.has(node.localName)) continue;
+      if (structured && node.localName === 'button') continue;
       let destination = target;
       if (structured && node.localName === 'input' && node.type === 'checkbox') {
         const checkbox = document.createElement('input');
@@ -40,6 +44,7 @@ export function cleanNote(html, structured = false) {
       }
       for (const tag of tags) {
         const element = document.createElement(tag);
+        if (structured && node.className === planClasses[tag]) element.className = node.className;
         if (tag === 'label') element.contentEditable = 'false';
         if (tag === 'td' && node.colSpan > 1) element.colSpan = Math.min(node.colSpan, 12);
         destination.append(element);
@@ -214,6 +219,12 @@ export function createNoteEditor(editor, onChange) {
   }
 
   current = snapshot();
+  editor.addEventListener('click', event => {
+    if (!event.target.matches('.add-completed-session')) return;
+    const heading = event.target.closest('.completed-sessions');
+    editor.focus();
+    edit(() => addCompletedSession(heading));
+  });
   editor.addEventListener('change', event => {
     const box = event.target;
     if (box.matches('input[type="checkbox"]')) edit(() => box.toggleAttribute('checked', box.checked));
@@ -275,6 +286,15 @@ export function createNoteEditor(editor, onChange) {
   return {
     setContent(html, structured = false) {
       editor.innerHTML = cleanNote(html, structured);
+      const heading = editor.querySelector('.completed-sessions');
+      if (heading) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'quiet compact add-completed-session';
+        button.contentEditable = 'false';
+        button.textContent = '+ Add session';
+        heading.append(button);
+      }
       undo.length = 0;
       redo.length = 0;
       beforeInput = undefined;

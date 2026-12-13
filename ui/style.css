@@ -235,3 +235,11 @@ dialog::backdrop { background: #151a17a3; }
 .editor label:has(input[type="checkbox"]) { display: inline-flex; align-items: baseline; gap: 4px; margin-inline-end: 6px; cursor: pointer; }
 .editor input[type="checkbox"] { accent-color: var(--tone); margin: 0; }
 .editor h2, .editor h4 { margin: 1em 0 .3em; }
+.editor .completed-sessions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.editor .add-completed-session { margin-inline-start: auto; background: var(--soft); border-color: var(--tone); }
+.editor .ipm-grid { margin: 10px 0 22px; }
+.editor .ipm-grid td { height: 2em; }
+.editor .ipm-grid tr:nth-child(2):last-child td,
+.editor .ipm-grid:has(tr:nth-child(5)) tr:nth-child(2) td { height: 3.5em; }
+.editor .plan-question { margin: 1.1em 0 .45em; }
+.editor .plan-question + p { min-height: 2.5em; }
