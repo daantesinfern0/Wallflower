@@ -1,5 +1,21 @@
 import { DatabaseSync } from 'node:sqlite';
 
+function checkTaskList(period, day) {
+  const date = new Date(day + 'T00:00:00Z');
+  if (!['daily', 'weekly'].includes(period) || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== day ||
+      (period === 'weekly' && date.getUTCDay() !== 1)) {
+    throw new Error('Choose a valid task list and date.');
+  }
+}
+
+function taskText(text) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 500 || text.includes('\0')) {
+    throw new Error('Enter a task of up to 500 characters.');
+  }
+  return text.trim();
+}
+
 export function openStore(filename) {
   const db = new DatabaseSync(filename);
   db.exec(`
@@ -22,6 +38,12 @@ export function openStore(filename) {
       html TEXT NOT NULL, preview TEXT NOT NULL, updated TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      period TEXT NOT NULL CHECK(period IN ('daily', 'weekly')),
+      day TEXT NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0,1))
+    );
+    CREATE INDEX IF NOT EXISTS tasks_list ON tasks(period, day);
     CREATE TABLE IF NOT EXISTS treatment_plans (
       client_id TEXT PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
       html TEXT NOT NULL, updated TEXT NOT NULL
@@ -72,6 +94,25 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    listTasks(period, day) {
+      checkTaskList(period, day);
+      return db.prepare('SELECT id, text, done FROM tasks WHERE period=? AND day=? ORDER BY id').all(period, day);
+    },
+    addTask(period, day, text) {
+      checkTaskList(period, day);
+      text = taskText(text);
+      const { lastInsertRowid } = db.prepare('INSERT INTO tasks(period, day, text) VALUES (?,?,?)').run(period, day, text);
+      return { id: lastInsertRowid, text, done: 0 };
+    },
+    updateTask(id, text, done) {
+      if (typeof done !== 'boolean') throw new Error('Invalid task status.');
+      if (!db.prepare('UPDATE tasks SET text=?, done=? WHERE id=?').run(taskText(text), Number(done), id).changes) {
+        throw new Error('This task is no longer available.');
+      }
+    },
+    removeTask(id) {
+      db.prepare('DELETE FROM tasks WHERE id=?').run(id);
+    },
     getClientProfile(clientId) {
       return db.prepare('SELECT id, name, age, pronouns, contact, concerns, details FROM patients WHERE id=?').get(clientId);
     },
@@ -96,6 +137,7 @@ export function openStore(filename) {
       return transaction(() => ({
         patients: db.prepare('SELECT * FROM patients').all(),
         treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
+        tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
         appointments: db.prepare('SELECT * FROM appointments').all(),
         notes: db.prepare('SELECT * FROM notes').all(), preferences: getAppearance()
       }));
@@ -113,7 +155,17 @@ export function openStore(filename) {
         if (!(k === 'theme' && ['dark','light','system'].includes(v) || k === 'accent' && ['lavender','sage','slate','clay'].includes(v))) invalid();
       }
       transaction(() => {
-        db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences');
+        db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
+        // Backups created before the to-do lists have no tasks collection.
+        if (data.tasks !== undefined) {
+          if (!Array.isArray(data.tasks)) invalid();
+          const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done) VALUES (?,?,?,?,?)');
+          for (const task of data.tasks) {
+            if (!Number.isSafeInteger(task?.id) || task.id < 1 || ![0, 1].includes(task.done)) invalid();
+            checkTaskList(task.period, task.day);
+            insertTask.run(task.id, task.period, task.day, taskText(task.text), task.done);
+          }
+        }
         for (const [table, cols] of Object.entries(schema)) {
           if (table === 'treatment_plans' && data[table] === undefined) continue;
           if (!Array.isArray(data[table])) invalid();

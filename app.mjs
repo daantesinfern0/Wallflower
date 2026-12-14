@@ -17,6 +17,7 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['tasks.js', ['tasks.js', 'text/javascript; charset=utf-8']],
   ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
@@ -172,6 +173,25 @@ const server = createServer(async (request, response) => {
       });
     }
     if (method === 'GET' && path === 'api/state') return send(200, store.snapshot());
+    const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);
+    if (taskList) {
+      const [, period, day] = taskList;
+      if (method === 'GET') return send(200, store.listTasks(period, day));
+      if (method === 'POST') return await protectedBody(({ text }) => send(200, store.addTask(period, day, text)));
+    }
+    const task = /^api\/tasks\/(\d+)$/.exec(path);
+    if (task) {
+      const id = Number(task[1]);
+      if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid task.');
+      if (method === 'PUT') return await protectedBody(({ text, done }) => {
+        store.updateTask(id, text, done);
+        send(200, {});
+      });
+      if (method === 'DELETE') {
+        store.removeTask(id);
+        return send(200, {});
+      }
+    }
     if (method === 'POST' && path === 'api/appointments') {
       return await protectedBody(body => send(200, { id: store.saveAppointment(appointment(body)) }));
     }

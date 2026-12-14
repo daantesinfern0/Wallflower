@@ -14,10 +14,37 @@
   </header>
   <div class="workspace" hidden>
     <nav class="rail" aria-label="Main navigation">
+      <button data-view="tasks" title="To-do lists" aria-label="To-do lists" data-icon="tasks"></button>
       <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
       <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
       <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
     </nav>
+    <main id="tasks" class="view task-lists" aria-label="To-do lists" hidden>
+      <section class="panel task-panel" data-period="daily" aria-labelledby="daily-heading"></section>
+      <section class="panel task-panel" data-period="weekly" aria-labelledby="weekly-heading"></section>
+    </main>
+    <template id="task-panel">
+      <header class="section-header">
+        <div><h1></h1><p class="task-date muted" aria-live="polite"></p></div>
+        <div class="task-controls">
+          <button class="quiet compact task-current" hidden></button>
+          <button class="icon-button task-prev"></button>
+          <button class="icon-button task-next"></button>
+        </div>
+      </header>
+      <form class="task-form" autocomplete="off">
+        <input type="text" maxlength="500" required placeholder="Add a task…">
+        <button class="primary" type="submit">Add</button>
+      </form>
+      <ul class="task-items"></ul>
+    </template>
+    <template id="task-row">
+      <li class="task-row">
+        <input type="checkbox">
+        <textarea rows="1" maxlength="500" autocomplete="off"></textarea>
+        <button class="icon-button task-remove" title="Remove task" aria-label="Remove task"></button>
+      </li>
+    </template>
     <main id="calendar" class="view split">
       <section class="panel calendar-panel" aria-label="Month calendar">
         <header class="section-header calendar-header">
@@ -145,7 +172,7 @@
       <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
       <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
       <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
-      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, notes and preferences on this device.</span></label>
+      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, notes, tasks and preferences on this device.</span></label>
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>

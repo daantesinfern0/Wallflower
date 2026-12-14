@@ -1,7 +1,9 @@
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
+import { createTaskPanel } from './tasks.js';
 
 const icons = {
+  tasks: '<path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
   flower: '<path d="M12 9c-5-8-11 0-4 3-7 3-1 11 4 3 5 8 11 0 4-3 7-3 1-11-4-3Z"/><circle cx="12" cy="12" r="1.6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>',
@@ -82,6 +84,7 @@ let lastPulse;
 let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
+const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor }));
 
 async function api(route, method = 'GET', body) {
   const response = await fetch('api/' + route, {
@@ -294,6 +297,7 @@ function updateView(next) {
     else button.removeAttribute('aria-current');
   }
   if (next === 'calendar') renderCalendar();
+  if (next === 'tasks') taskPanels.forEach(panel => panel.open());
   if (next === 'notes') renderHistory();
 }
 
@@ -302,6 +306,7 @@ async function navigate(next, id, requestedPlan) {
   changingView = true;
   try {
     if (view === 'notes' && !(await flushNote())) return;
+    if (view === 'tasks') await Promise.all(taskPanels.map(panel => panel.flush()));
     if (requestedPlan || (id && (id !== currentSession?.id || planClientId))) {
       const session = requestedPlan
         ? (currentSession?.patient_id === requestedPlan ? currentSession : data.appointments.findLast(s => s.patient_id === requestedPlan))
