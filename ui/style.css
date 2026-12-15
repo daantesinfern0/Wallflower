@@ -9,6 +9,8 @@
   --muted: #5f6860;
   --danger: #a23a38;
   --highlight: #f3db7e;
+  --task-bg: #d5f2ef;
+  --task-ink: #125c59;
   --sage: #718568;
   --slate: #607da2;
   --clay: #ac6c57;
@@ -34,6 +36,8 @@
   --ink: #ebeee8;
   --muted: #adb7ac;
   --danger: #f29e99;
+  --task-bg: #184743;
+  --task-ink: #a1eade;
   --accent: color-mix(in srgb, var(--tone) 42%, #07130a);
   --soft: color-mix(in srgb, var(--tone) 30%, var(--panel));
 }
@@ -83,6 +87,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .text-button { border: 0; padding: 2px 0; color: var(--danger); text-decoration: underline; }
 .task-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .task-panel { display: flex; flex-direction: column; }
+.task-panel.receiving { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); background: var(--soft); }
 .task-panel .section-header { flex-wrap: wrap; }
 .task-controls, .task-form { display: flex; align-items: center; gap: 6px; }
 .task-controls .quiet { height: 32px; }
@@ -127,6 +132,18 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .day.outside { background: color-mix(in srgb, var(--surface) 45%, var(--panel)); color: var(--muted); }
 .day[aria-pressed="true"] { background: var(--soft); box-shadow: inset 0 0 0 1px var(--tone); }
 .day.drop-target { background: var(--soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.day-top { container-type: inline-size; width: 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px; }
+.task-pill { display: inline-flex; align-items: center; gap: 3px; border-radius: 5px; padding: 2px 6px; background: var(--task-bg); color: var(--task-ink); font-size: 11px; font-weight: 600; cursor: help; }
+.task-pill svg { width: 12px; height: 12px; }
+@container (max-width: 79px) {
+  .task-pill { padding-inline: 3px; font-size: 10px; }
+  .task-pill svg { display: none; }
+}
+#task-preview { position: fixed; z-index: 3; width: max-content; min-width: min(220px, 90vw); max-width: min(340px, 90vw); max-height: 42vh; overflow: auto; overflow-wrap: anywhere; padding: 13px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px #0003; font-size: 13px; }
+#task-preview strong { color: var(--task-ink); }
+#task-preview ul { display: grid; gap: 7px; padding: 0; margin: 10px 0 0; list-style: none; }
+#task-preview li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; white-space: pre-wrap; }
+#task-preview li::before { content: "✓"; color: var(--task-ink); font-weight: 700; }
 .day-number { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px; border-radius: 50px; font-size: 12px; }
 .day.current .day-number { background: var(--accent); color: white; }
 .event-pill { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); border-left: 2px solid var(--tone); border-radius: 3px; padding: 2px 4px; margin-top: 2px; font-size: 10px; line-height: 1.2; color: var(--ink); }
@@ -202,7 +219,10 @@ fieldset { border: 0; border-top: 1px solid var(--line); padding: 13px 0 20px; m
 legend { font-weight: 650; font-size: 17px; padding-right: 12px; }
 .theme-options, .accent-options { display: flex; gap: 9px; flex-wrap: wrap; }
 .theme-options label, .accent-options label { display: flex; align-items: center; gap: 6px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
-#settings-form label:has(:checked) { border-color: var(--tone); background: var(--soft); }
+#settings-form label:has(input[type="radio"]:checked) { border-color: var(--tone); background: var(--soft); }
+.calendar-option { display: flex; gap: 8px; align-items: center; cursor: pointer; width: fit-content; }
+.calendar-option input { width: 17px; height: 17px; margin: 0; accent-color: var(--tone); }
+.calendar-option + p { margin: 6px 0 0 25px; font-size: 13px; }
 input[type="radio"] { accent-color: var(--tone); }
 .theme-preview { display: grid; grid-template-columns: 9px 1fr; gap: 3px; width: 39px; height: 24px; padding: 4px; border-radius: 4px; background: #e6e9e2; }
 .theme-preview i { border-radius: 2px; background: #fafbf6; }

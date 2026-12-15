@@ -3,6 +3,7 @@ import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 
 const icons = {
+  check: '<path d="M4 12l5 5L20 6" stroke-width="2.5"/>',
   grip: '<path stroke-width="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/>',
   tasks: '<path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
@@ -144,6 +145,8 @@ function appointmentCard(session) {
 }
 
 function renderCalendar() {
+  hideTaskPreview();
+  const currentDay = localDay();
   const active = data.appointments.filter(item => !item.cancelled);
   const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const start = 1 - (month.getDay() + 6) % 7;
@@ -159,15 +162,16 @@ function renderCalendar() {
     const label = displayDate(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
       ', ' + sessions.length + ' ' + (sessions.length === 1 ? 'appointment' : 'appointments');
     cells.push('<button class="day' + (date.getMonth() !== monthNumber ? ' outside' : '') +
-      (key === today ? ' current' : '') + '" data-day="' + key + '" aria-label="' + escape(label) +
-      '" aria-pressed="' + (key === selectedDay) + '"><span class="day-number">' + date.getDate() +
-      '</span>' + sessions.slice(0, 2).map(session => '<span class="event-pill" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
+      (key === currentDay ? ' current' : '') + '" data-day="' + key + '" aria-label="' + escape(label) +
+      '" aria-pressed="' + (key === selectedDay) + '"><span class="day-top"><span class="day-number">' + date.getDate() +
+      '</span></span>' + sessions.slice(0, 2).map(session => '<span class="event-pill" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
         session.id + '">' + session.start + ' ' +
         escape(byClient(session.patient_id).name) + '</span>').join('') +
       (sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
       '</button>');
   }
   $('#month-grid').innerHTML = cells.join('');
+  if (settings.elements.calendarTasks.checked) renderCompletedTasks();
   $('#day-weekday').textContent = displayDate(selectedDay, { weekday: 'long' });
   $('#day-label').textContent = displayDate(selectedDay, { day: 'numeric', month: 'long' });
   const sessions = byDay.get(selectedDay) ?? [];
@@ -179,6 +183,7 @@ function renderCalendar() {
 
 function renderSearch() {
   const query = $('#search').value.trim().toLocaleLowerCase();
+  if (query) hideTaskPreview();
   const results = $('#search-results');
   results.hidden = !query;
   $('#month-grid').hidden = Boolean(query);
@@ -225,6 +230,72 @@ document.addEventListener('dragend', event => {
 });
 
 const monthGrid = $('#month-grid');
+const taskPreview = $('#task-preview');
+let previewTimer;
+function hideTaskPreview() {
+  clearTimeout(previewTimer);
+  taskPreview.hidden = true;
+  taskPreview.replaceChildren();
+  monthGrid.querySelector('[aria-describedby="task-preview"]')?.removeAttribute('aria-describedby');
+}
+function delayHidePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(hideTaskPreview, 160);
+}
+taskPreview.addEventListener('mouseenter', () => clearTimeout(previewTimer));
+taskPreview.addEventListener('mouseleave', delayHidePreview);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') hideTaskPreview();
+});
+window.addEventListener('resize', hideTaskPreview);
+
+function showTaskPreview(day, badge, tasks) {
+  hideTaskPreview();
+  const heading = document.createElement('strong');
+  heading.textContent = 'Completed · ' + displayDate(day.dataset.day);
+  const items = document.createElement('ul');
+  for (const task of tasks) {
+    const item = document.createElement('li');
+    item.textContent = task.text;
+    items.append(item);
+  }
+  taskPreview.append(heading, items);
+  taskPreview.hidden = false;
+  day.setAttribute('aria-describedby', 'task-preview');
+  const rect = badge.getBoundingClientRect();
+  const left = Math.max(8, Math.min(rect.left, innerWidth - taskPreview.offsetWidth - 8));
+  const top = rect.bottom + 6 + taskPreview.offsetHeight <= innerHeight - 8
+    ? rect.bottom + 6 : rect.top - taskPreview.offsetHeight - 6;
+  taskPreview.style.left = left + 'px';
+  taskPreview.style.top = Math.max(8, top) + 'px';
+}
+
+async function renderCompletedTasks() {
+  const first = monthGrid.querySelector('.day');
+  try {
+    const rows = await api('tasks/completed/' + first.dataset.day);
+    // A quick month change can replace the grid while the query is running.
+    if (!first.isConnected || view !== 'calendar' || !settings.elements.calendarTasks.checked) return;
+    for (const [date, tasks] of Map.groupBy(rows, task => task.day)) {
+      const day = monthGrid.querySelector('[data-day="' + date + '"]');
+      if (!day) continue;
+      const badge = document.createElement('span');
+      badge.className = 'task-pill';
+      badge.innerHTML = svg('check') + 'Tasks';
+      day.querySelector('.day-top').append(badge);
+      day.setAttribute('aria-label', day.getAttribute('aria-label') + ', ' + tasks.length +
+        (tasks.length === 1 ? ' completed task' : ' completed tasks'));
+      const preview = () => showTaskPreview(day, badge, tasks);
+      badge.addEventListener('mouseenter', preview);
+      badge.addEventListener('mouseleave', delayHidePreview);
+      day.addEventListener('focus', () => { if (day.matches(':focus-visible')) preview(); });
+      day.addEventListener('blur', hideTaskPreview);
+    }
+  } catch (error) {
+    if (first.isConnected && view === 'calendar') notify(error.message);
+  }
+}
+
 monthGrid.addEventListener('dragover', event => {
   const target = event.target.closest('.day');
   if (!draggedAppointment || !target) return;
@@ -292,6 +363,7 @@ function renderHistory() {
 }
 
 function updateView(next) {
+  hideTaskPreview();
   view = next;
   for (const section of $$('.view')) section.hidden = section.id !== next;
   for (const button of $$('.rail button')) {
@@ -611,20 +683,22 @@ function applyPreferences(theme, accent) {
 
 const settings = $('#settings-form');
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
-function loadAppearance({ theme = defaultTheme, accent = defaultAccent }) {
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on' }) {
   settings.elements.theme.value = theme;
   settings.elements.accent.value = accent;
+  settings.elements.calendarTasks.checked = calendarTasks === 'on';
   applyPreferences(theme, accent);
 }
 
 settings.addEventListener('change', () => {
   const theme = settings.elements.theme.value;
   const accent = settings.elements.accent.value;
+  const calendarTasks = settings.elements.calendarTasks.checked ? 'on' : 'off';
   applyPreferences(theme, accent);
   $('#settings-status').textContent = 'Saving…';
   settingsQueue = settingsQueue.then(async () => {
     try {
-      await api('preferences', 'PUT', { theme, accent });
+      await api('preferences', 'PUT', { theme, accent, calendarTasks });
       $('#settings-status').textContent = 'Preferences saved on this computer.';
     } catch (error) {
       $('#settings-status').textContent = 'Could not save. ' + error.message;

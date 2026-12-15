@@ -176,6 +176,8 @@ const server = createServer(async (request, response) => {
       store.carryForwardTasks();
       return send(200, store.snapshot());
     }
+    const calendarTasks = /^api\/tasks\/completed\/(\d{4}-\d{2}-\d{2})$/.exec(path);
+    if (method === 'GET' && calendarTasks) return send(200, store.completedTasks(calendarTasks[1]));
     const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (taskList) {
       const [, period, day] = taskList;
@@ -184,19 +186,15 @@ const server = createServer(async (request, response) => {
         return send(200, store.listTasks(period, day));
       }
       if (method === 'POST') return await protectedBody(({ text }) => send(200, store.addTask(period, day, text)));
-      if (method === 'PUT') return await protectedBody(({ ids }) => {
-        store.reorderTasks(period, day, ids);
-        send(200, {});
+      if (method === 'PUT') return await protectedBody(({ ids, incomingId }) => {
+        send(200, store.reorderTasks(period, day, ids, incomingId) ?? {});
       });
     }
     const task = /^api\/tasks\/(\d+)$/.exec(path);
     if (task) {
       const id = Number(task[1]);
       if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid task.');
-      if (method === 'PUT') return await protectedBody(({ text, done }) => {
-        store.updateTask(id, text, done);
-        send(200, {});
-      });
+      if (method === 'PUT') return await protectedBody(({ text, done }) => send(200, store.updateTask(id, text, done)));
       if (method === 'DELETE') {
         store.removeTask(id);
         return send(200, {});
@@ -231,11 +229,12 @@ const server = createServer(async (request, response) => {
       }
     }
     if (method === 'PUT' && path === 'api/preferences') {
-      return await protectedBody(({ theme, accent }) => {
+      return await protectedBody(({ theme, accent, calendarTasks }) => {
         if (!['light', 'dark', 'system'].includes(theme) || !['sage', 'slate', 'clay', 'lavender'].includes(accent)) {
           throw new Error('Choose a supported theme and accent.');
         }
-        store.savePreferences(theme, accent);
+        if (calendarTasks !== undefined && !['on', 'off'].includes(calendarTasks)) throw new Error('Invalid calendar setting.');
+        store.savePreferences(theme, accent, calendarTasks);
         send(200, {});
       });
     }

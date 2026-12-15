@@ -4,6 +4,15 @@ function shift(date, days) {
   return result;
 }
 
+// A drag can start in either panel. Keep its source until a drop or cancellation.
+let dragging;
+function endDrag() {
+  dragging?.row.classList.remove('dragging');
+  dragging = undefined;
+  document.querySelector('.task-panel.receiving')?.classList.remove('receiving');
+  document.querySelector('.task-row.drop-before, .task-row.drop-after')?.classList.remove('drop-before', 'drop-after');
+}
+
 export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) {
   const { period } = panel.dataset;
   const weekly = period === 'weekly';
@@ -52,6 +61,30 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     return pending;
   }
 
+  // Expire only the affected rows so edits in the rest of the list keep focus.
+  let expiryTimer;
+  function refreshExpiry() {
+    clearTimeout(expiryTimer);
+    const now = Date.now();
+    let earliest = Infinity;
+    for (const row of list.querySelectorAll('[data-expires-at]')) {
+      if (!row.querySelector('input').checked) continue;
+      const deadline = Number(row.dataset.expiresAt);
+      if (deadline <= now) {
+        if (dragging?.row === row) endDrag();
+        if (row.contains(document.activeElement)) document.activeElement.blur();
+        row.remove();
+      } else {
+        earliest = Math.min(earliest, deadline);
+      }
+    }
+    if (Number.isFinite(earliest)) {
+      expiryTimer = setTimeout(refreshExpiry, Math.min(earliest - now, 2147483647));
+    }
+  }
+  document.addEventListener('visibilitychange', refreshExpiry);
+  window.addEventListener('focus', refreshExpiry);
+
   function reorder(row, before) {
     if (row === before || row.nextElementSibling === before) return;
     list.insertBefore(row, before);
@@ -67,49 +100,74 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     });
   }
 
-  let dragging;
-  function clearMarker() {
-    list.querySelector('.drop-before, .drop-after')?.classList.remove('drop-before', 'drop-after');
+  function receive(source, before) {
+    const incomingId = Number(source.row.dataset.taskId);
+    const saved = source.flush();
+    flush();
+    source.panel.inert = panel.inert = true;
+    enqueue(async () => {
+      try {
+        await saved;
+        const rows = Array.from(list.children);
+        const index = rows.indexOf(before);
+        const ids = rows.map(item => Number(item.dataset.taskId));
+        ids.splice(index < 0 ? ids.length : index, 0, incomingId);
+        const task = await api(route(date), 'PUT', { ids, incomingId });
+        // Rebind editing and sorting to the destination's save queue.
+        source.row.remove();
+        appendTask(task, rows[index] ?? null);
+        refreshExpiry();
+      } finally {
+        source.panel.inert = panel.inert = false;
+      }
+    });
   }
-  function endDrag() {
-    dragging?.classList.remove('dragging');
-    dragging = undefined;
-    clearMarker();
+
+  function clearMarker() {
+    panel.classList.remove('receiving');
+    list.querySelector('.drop-before, .drop-after')?.classList.remove('drop-before', 'drop-after');
   }
   list.addEventListener('dragstart', event => {
     if (!event.target.matches('.task-grip')) return;
-    dragging = event.target.closest('.task-row');
+    const row = event.target.closest('.task-row');
+    dragging = { row, panel, flush };
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/x-wallflower-task', dragging.dataset.taskId);
-    event.dataTransfer.setDragImage(dragging, 10, 16);
-    dragging.classList.add('dragging');
+    event.dataTransfer.setData('application/x-wallflower-task', row.dataset.taskId);
+    event.dataTransfer.setDragImage(row, 10, 16);
+    row.classList.add('dragging');
   });
-  list.addEventListener('dragover', event => {
-    if (!dragging) return;
+  function previewDrop(event) {
+    if (!dragging || !date) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     clearMarker();
+    if (dragging.panel !== panel) panel.classList.add('receiving');
     const target = event.target.closest('.task-row') ??
       (event.clientY < list.firstElementChild?.getBoundingClientRect().top ? list.firstElementChild : list.lastElementChild);
-    if (!target || target === dragging) return;
+    if (!target || target === dragging.row) return;
     const rect = target.getBoundingClientRect();
     target.classList.add(event.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+  }
+  panel.addEventListener('dragenter', previewDrop);
+  panel.addEventListener('dragover', previewDrop);
+  panel.addEventListener('dragleave', event => {
+    if (!panel.contains(event.relatedTarget)) clearMarker();
   });
-  list.addEventListener('dragleave', event => {
-    if (!list.contains(event.relatedTarget)) clearMarker();
-  });
-  list.addEventListener('drop', event => {
-    if (!dragging) return;
+  panel.addEventListener('drop', event => {
+    if (!dragging || !date) return;
     event.preventDefault();
     const target = list.querySelector('.drop-before, .drop-after');
-    if (target) reorder(dragging, target.matches('.drop-before') ? target : target.nextElementSibling);
+    const before = target?.matches('.drop-before') ? target : target?.nextElementSibling;
+    if (dragging.panel !== panel) receive(dragging, before);
+    else if (target) reorder(dragging.row, before);
     endDrag();
   });
   list.addEventListener('dragend', endDrag);
 
-  function appendTask(task) {
+  function appendTask(task, before = null) {
     const row = document.querySelector('#task-row').content.firstElementChild.cloneNode(true);
     row.dataset.taskId = task.id;
+    if (task.expiresAt != null) row.dataset.expiresAt = task.expiresAt;
     const grip = row.querySelector('.task-grip');
     const box = row.querySelector('input');
     const text = row.querySelector('textarea');
@@ -142,7 +200,9 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
       enqueue(async () => {
         if (change.text === task.text && change.done === Boolean(task.done)) return;
         try {
-          await api('tasks/' + task.id, 'PUT', change);
+          const { expiresAt } = await api('tasks/' + task.id, 'PUT', change);
+          if (expiresAt == null) delete row.dataset.expiresAt;
+          else row.dataset.expiresAt = expiresAt;
           Object.assign(task, change);
           box.setAttribute('aria-label', task.text);
           grip.setAttribute('aria-label', 'Reorder ' + task.text);
@@ -150,6 +210,8 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
           if (box.checked === change.done) box.checked = Boolean(task.done);
           if (text.value.trim() === change.text) text.value = task.text;
           throw error;
+        } finally {
+          refreshExpiry();
         }
       });
     }
@@ -182,7 +244,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
         }
       });
     });
-    list.append(row);
+    list.insertBefore(row, before);
   }
 
   function show(target) {
@@ -200,7 +262,8 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
         current.hidden = +date === +currentDay();
         endDrag();
         list.replaceChildren();
-        tasks.forEach(appendTask);
+        for (const task of tasks) appendTask(task);
+        refreshExpiry();
         list.scrollTop = 0;
       } finally {
         panel.inert = false;

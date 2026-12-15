@@ -68,3 +68,120 @@ test('older backups keep creation order and invalid moves cannot mix or drop tas
   assert.deepEqual(ids(db, 'daily', day), [a, b]);
   assert.deepEqual(ids(db, 'weekly', day), [c]);
 });
+
+test('a move between lists preserves identity, order and completion, or rolls back entirely', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 3, 16) });
+  const db = workspace(t);
+  const day = '2026-04-15', week = '2026-04-20';
+  const a = db.addTask('daily', day, 'A').id;
+  const b = db.addTask('weekly', week, 'B').id;
+  const c = db.addTask('weekly', week, 'C').id;
+  db.updateTask(a, 'A', true, new Date(2026, 3, 16));
+  assert.throws(() => db.reorderTasks('weekly', week, [b, a], a));
+  assert.deepEqual(ids(db, 'daily', day), [a]);
+  assert.deepEqual(ids(db, 'weekly', week), [b, c]);
+  const moved = db.reorderTasks('weekly', week, [b, a, c], a);
+  assert.deepEqual({ ...moved }, { id: a, text: 'A', done: 1, expiresAt: Date.now() + 18 * 3600000 });
+  assert.deepEqual(ids(db, 'daily', day), []);
+  assert.deepEqual(ids(db, 'weekly', week), [b, a, c]);
+  assert.throws(() => db.reorderTasks('weekly', week, [b, a, c], a));
+  db.reorderTasks('daily', day, [a], a);
+  assert.deepEqual(ids(db, 'weekly', week), [b, c]);
+  assert.deepEqual(ids(db, 'daily', day), [a]);
+  assert.equal(db.completedTasks(day)[0].day, '2026-04-16');
+});
+
+test('calendar tracks check-off day for both lists, including edits, unchecking and deletion', t => {
+  const db = workspace(t);
+  const a = db.addTask('daily', '2026-01-02', 'A').id;
+  const b = db.addTask('weekly', '2026-02-16', 'B').id;
+  const calendar = () => db.completedTasks('2026-01-01').map(row => [row.day, row.text]);
+  const late = new Date(2026, 0, 31, 23, 59);
+  const early = new Date(2026, 1, 1, 0, 1);
+  db.updateTask(a, 'A', true, late);
+  db.updateTask(b, 'B', true, late);
+  db.updateTask(a, 'Edited', true, early);
+  assert.deepEqual(calendar(), [['2026-01-31', 'Edited'], ['2026-01-31', 'B']]);
+  db.updateTask(a, 'Edited', false, early);
+  assert.deepEqual(calendar(), [['2026-01-31', 'B']]);
+  db.updateTask(a, 'Edited', true, early);
+  db.removeTask(b);
+  assert.deepEqual(calendar(), [['2026-02-01', 'Edited']]);
+  assert.deepEqual(db.completedTasks('2026-02-02'), []);
+});
+
+test('backups preserve calendar preferences and never invent unknown completion dates', async t => {
+  const db = workspace(t);
+  const day = '2026-04-02';
+  const task = db.addTask('daily', day, 'A');
+  db.updateTask(task.id, 'A', true, new Date(2026, 3, 7));
+  db.savePreferences('dark', 'lavender', 'off');
+  const passphrase = randomUUID();
+  const data = await decryptBackup(await encryptBackup(db.backup(), passphrase), passphrase);
+  const restored = workspace(t);
+  restored.restore(data);
+  assert.equal(restored.getAppearance().calendarTasks, 'off');
+  assert.equal(restored.completedTasks(day)[0].day, '2026-04-07');
+  delete data.tasks[0].completed_on;
+  delete data.tasks[0].completed_at;
+  delete data.preferences.calendarTasks;
+  restored.restore(data);
+  assert.equal(restored.listTasks('daily', day)[0].done, 1);
+  assert.deepEqual(restored.completedTasks(day), []);
+});
+
+test('both lists hide tasks at exactly 18 elapsed hours and keep the calendar history', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 23, 30) });
+  const db = workspace(t);
+  const day = '2026-01-05';
+  const a = db.addTask('daily', day, 'A').id;
+  const b = db.addTask('weekly', day, 'B').id;
+  db.updateTask(a, 'A', true);
+  db.updateTask(b, 'B', true);
+  t.mock.timers.tick(18 * 3600000 - 1);
+  db.updateTask(a, 'Edited', true);
+  assert.deepEqual(ids(db, 'daily', day), [a]);
+  assert.deepEqual(ids(db, 'weekly', day), [b]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(ids(db, 'daily', day), []);
+  assert.deepEqual(ids(db, 'weekly', day), []);
+  const c = db.addTask('weekly', day, 'C').id;
+  db.reorderTasks('weekly', day, [c]);
+  assert.throws(() => db.reorderTasks('weekly', day, [a, c], a));
+  assert.deepEqual(db.completedTasks(day).map(row => [row.day, row.text]), [[day, 'Edited'], [day, 'B']]);
+});
+
+test('rechecking resets the deadline while moving and restoring keep it', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 9) });
+  const db = workspace(t);
+  const day = '2026-01-05';
+  const id = db.addTask('daily', day, 'A').id;
+  db.updateTask(id, 'A', true);
+  t.mock.timers.tick(3600000);
+  assert.equal(db.updateTask(id, 'A', false).expiresAt, null);
+  t.mock.timers.tick(18 * 3600000);
+  assert.deepEqual(ids(db, 'daily', day), [id]);
+  const { expiresAt } = db.updateTask(id, 'A', true);
+  t.mock.timers.tick(3600000);
+  assert.equal(db.reorderTasks('weekly', day, [id], id).expiresAt, expiresAt);
+  const passphrase = randomUUID();
+  const restored = workspace(t);
+  restored.restore(await decryptBackup(await encryptBackup(db.backup(), passphrase), passphrase));
+  assert.equal(restored.listTasks('weekly', day)[0].expiresAt, expiresAt);
+  t.mock.timers.tick(17 * 3600000);
+  assert.deepEqual(ids(restored, 'weekly', day), []);
+  assert.equal(restored.completedTasks(day)[0].day, '2026-01-06');
+});
+
+test('date-only backups allow 18 hours after the end of the known completion day', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 6, 17, 59, 59, 999) });
+  const db = workspace(t);
+  const day = '2026-01-05';
+  const backup = db.backup();
+  backup.tasks.push({ id: 1, day, period: 'weekly', done: 1, text: 'A', completed_on: day });
+  db.restore(backup);
+  assert.deepEqual(ids(db, 'weekly', day), [1]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(ids(db, 'weekly', day), []);
+  assert.equal(db.completedTasks(day)[0].text, 'A');
+});
