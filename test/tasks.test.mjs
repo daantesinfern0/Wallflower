@@ -185,3 +185,45 @@ test('date-only backups allow 18 hours after the end of the known completion day
   assert.deepEqual(ids(db, 'weekly', day), []);
   assert.equal(db.completedTasks(day)[0].text, 'A');
 });
+
+test('reopening expired calendar entries returns each task to its own current list once', t => {
+  const db = workspace(t);
+  const day = '2026-01-05', today = '2026-01-14', monday = '2026-01-12';
+  const daily = db.addTask('daily', day, 'Same name').id;
+  const weekly = db.addTask('weekly', day, 'Same name').id;
+  const existing = db.addTask('daily', today, 'Existing').id;
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 10) });
+  db.updateTask(daily, 'Same name', true);
+  db.updateTask(weekly, 'Same name', true);
+  t.mock.timers.tick(9 * 24 * 3600000);
+  assert.deepEqual(ids(db, 'daily', day), []);
+  assert.deepEqual(ids(db, 'weekly', day), []);
+  assert.deepEqual(db.completedTasks(day).map(row => row.id), [daily, weekly]);
+  db.reopenTask(daily, day);
+  assert.deepEqual(db.completedTasks(day).map(row => row.id), [weekly]);
+  assert.throws(() => db.reopenTask(daily, day));
+  db.reopenTask(weekly, day);
+  db.carryForwardTasks();
+  assert.deepEqual(ids(db, 'daily', today), [existing, daily]);
+  assert.deepEqual(ids(db, 'weekly', monday), [weekly]);
+  assert.deepEqual(db.completedTasks(day), []);
+  for (const task of db.backup().tasks) {
+    assert.equal(task.done, 0);
+    assert.equal(task.completed_at, null);
+    assert.equal(task.completed_on, null);
+  }
+});
+
+test('reopening keeps future placement and a stale calendar entry cannot undo a later completion', t => {
+  const db = workspace(t);
+  const future = '2026-04-20', day = '2026-04-13';
+  const id = db.addTask('weekly', future, 'A').id;
+  const other = db.addTask('weekly', future, 'B').id;
+  db.updateTask(id, 'Edited', true, new Date(2026, 3, 13));
+  db.reopenTask(id, day, new Date(2026, 3, 13, 1));
+  assert.deepEqual(ids(db, 'weekly', future), [id, other]);
+  assert.equal(db.listTasks('weekly', future)[0].text, 'Edited');
+  db.updateTask(id, 'Edited', true, new Date(2026, 3, 14));
+  assert.throws(() => db.reopenTask(id, day));
+  assert.equal(db.completedTasks(day)[0].day, '2026-04-14');
+});

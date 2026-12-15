@@ -232,36 +232,84 @@ document.addEventListener('dragend', event => {
 const monthGrid = $('#month-grid');
 const taskPreview = $('#task-preview');
 let previewTimer;
+let taskUpdates = Promise.resolve();
 function hideTaskPreview() {
   clearTimeout(previewTimer);
   taskPreview.hidden = true;
   taskPreview.replaceChildren();
-  monthGrid.querySelector('[aria-describedby="task-preview"]')?.removeAttribute('aria-describedby');
+  monthGrid.querySelector('[aria-controls="task-preview"]')?.removeAttribute('aria-controls');
 }
 function delayHidePreview() {
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(hideTaskPreview, 160);
+  previewTimer = setTimeout(hideTaskPreview, 300);
 }
 taskPreview.addEventListener('mouseenter', () => clearTimeout(previewTimer));
 taskPreview.addEventListener('mouseleave', delayHidePreview);
+taskPreview.addEventListener('focusin', () => clearTimeout(previewTimer));
+taskPreview.addEventListener('focusout', event => {
+  if (event.relatedTarget && !taskPreview.contains(event.relatedTarget)) hideTaskPreview();
+});
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') hideTaskPreview();
+  if (taskPreview.hidden) return;
+  const day = monthGrid.querySelector('[aria-controls="task-preview"]');
+  if (event.key === 'Escape') {
+    if (taskPreview.contains(event.target)) day?.focus({ preventScroll: true });
+    hideTaskPreview();
+  } else if (event.key === 'Tab' && !event.shiftKey && event.target === day) {
+    event.preventDefault();
+    taskPreview.querySelector('input:enabled')?.focus();
+  }
 });
 window.addEventListener('resize', hideTaskPreview);
 
-function showTaskPreview(day, badge, tasks) {
+function showTaskPreview(day, badge, tasks, refreshBadge) {
   hideTaskPreview();
   const heading = document.createElement('strong');
+  heading.id = 'task-preview-title';
   heading.textContent = 'Completed · ' + displayDate(day.dataset.day);
   const items = document.createElement('ul');
   for (const task of tasks) {
     const item = document.createElement('li');
-    item.textContent = task.text;
+    item.dataset.taskId = task.id;
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    const name = document.createElement('span');
+    name.textContent = task.text;
+    const kind = document.createElement('small');
+    kind.textContent = task.period === 'daily' ? 'Daily' : 'Weekly';
+    label.title = 'Uncheck to return to the ' + task.period + ' list';
+    label.append(box, name, kind);
+    item.append(label);
+    box.addEventListener('change', () => {
+      const keyboard = box.matches(':focus-visible');
+      box.disabled = true;
+      taskUpdates = taskUpdates.then(async () => {
+        try {
+          const { period, day: listDay } = await api('tasks/' + task.id, 'PATCH', { completedOn: task.day });
+          const index = tasks.indexOf(task);
+          if (index !== -1) tasks.splice(index, 1);
+          const entry = taskPreview.querySelector('[data-task-id="' + task.id + '"]');
+          const next = entry?.nextElementSibling ?? entry?.previousElementSibling;
+          entry?.remove();
+          refreshBadge();
+          if (entry && keyboard) (next?.querySelector('input') ?? day).focus({ preventScroll: true });
+          if (entry && !tasks.length) hideTaskPreview();
+          notify('Returned to the ' + period + ' list for ' +
+            (period === 'weekly' ? 'the week of ' : '') + displayDate(listDay) + '.');
+        } catch (error) {
+          box.checked = true;
+          box.disabled = false;
+          notify(error.message);
+        }
+      });
+    });
     items.append(item);
   }
   taskPreview.append(heading, items);
   taskPreview.hidden = false;
-  day.setAttribute('aria-describedby', 'task-preview');
+  day.setAttribute('aria-controls', 'task-preview');
   const rect = badge.getBoundingClientRect();
   const left = Math.max(8, Math.min(rect.left, innerWidth - taskPreview.offsetWidth - 8));
   const top = rect.bottom + 6 + taskPreview.offsetHeight <= innerHeight - 8
@@ -273,8 +321,8 @@ function showTaskPreview(day, badge, tasks) {
 async function renderCompletedTasks() {
   const first = monthGrid.querySelector('.day');
   try {
+    await taskUpdates;
     const rows = await api('tasks/completed/' + first.dataset.day);
-    // A quick month change can replace the grid while the query is running.
     if (!first.isConnected || view !== 'calendar' || !settings.elements.calendarTasks.checked) return;
     for (const [date, tasks] of Map.groupBy(rows, task => task.day)) {
       const day = monthGrid.querySelector('[data-day="' + date + '"]');
@@ -283,13 +331,26 @@ async function renderCompletedTasks() {
       badge.className = 'task-pill';
       badge.innerHTML = svg('check') + 'Tasks';
       day.querySelector('.day-top').append(badge);
-      day.setAttribute('aria-label', day.getAttribute('aria-label') + ', ' + tasks.length +
-        (tasks.length === 1 ? ' completed task' : ' completed tasks'));
-      const preview = () => showTaskPreview(day, badge, tasks);
+      const originalLabel = day.getAttribute('aria-label');
+      function refreshBadge() {
+        if (!tasks.length) {
+          badge.remove();
+          day.setAttribute('aria-label', originalLabel);
+          return;
+        }
+        day.setAttribute('aria-label', originalLabel + ', ' + tasks.length +
+          (tasks.length === 1 ? ' completed task' : ' completed tasks'));
+      }
+      refreshBadge();
+      const preview = () => {
+        if (tasks.length) showTaskPreview(day, badge, tasks, refreshBadge);
+      };
       badge.addEventListener('mouseenter', preview);
       badge.addEventListener('mouseleave', delayHidePreview);
       day.addEventListener('focus', () => { if (day.matches(':focus-visible')) preview(); });
-      day.addEventListener('blur', hideTaskPreview);
+      day.addEventListener('blur', event => {
+        if (!taskPreview.contains(event.relatedTarget)) hideTaskPreview();
+      });
     }
   } catch (error) {
     if (first.isConnected && view === 'calendar') notify(error.message);
@@ -394,6 +455,7 @@ async function navigate(next, id, requestedPlan) {
   if (changingView) return;
   changingView = true;
   try {
+    if (view === 'calendar') await taskUpdates;
     if (view === 'notes' && !(await flushNote())) return;
     if (view === 'tasks') await Promise.all(taskPanels.map(panel => panel.flush()));
     if (requestedPlan || (id && (id !== currentSession?.id || planClientId))) {
@@ -752,7 +814,6 @@ transferForm.addEventListener('submit', event => {
     const body = { password: fields.password.value, id: currentSession?.id };
     if (transferMode === 'plan-pdf') {
       body.clientId = planClientId;
-      // Include the displayed template even before its first save or after a format upgrade.
       body.html = cleanNote(editor.innerHTML, true);
     }
     if (transferMode === 'backup' || transferMode === 'restore') body.passphrase = fields.passphrase.value;

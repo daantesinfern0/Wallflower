@@ -4,7 +4,6 @@ function shift(date, days) {
   return result;
 }
 
-// A drag can start in either panel. Keep its source until a drop or cancellation.
 let dragging;
 function endDrag() {
   dragging?.row.classList.remove('dragging');
@@ -50,7 +49,6 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
   input.setAttribute('aria-label', 'New ' + period + ' task');
   form.querySelector('button').insertAdjacentHTML('afterbegin', svg('plus'));
 
-  // Finish edits in order, including when the user immediately checks a task or changes dates.
   function enqueue(action) {
     pending = pending.then(action).catch(error => notify(error.message));
     return pending;
@@ -61,7 +59,6 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     return pending;
   }
 
-  // Expire only the affected rows so edits in the rest of the list keep focus.
   let expiryTimer;
   function refreshExpiry() {
     clearTimeout(expiryTimer);
@@ -89,7 +86,6 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     if (row === before || row.nextElementSibling === before) return;
     list.insertBefore(row, before);
     enqueue(async () => {
-      // Include any adds or removals that finished while this move was queued.
       const ids = Array.from(list.children, item => Number(item.dataset.taskId));
       try {
         await api(route(date), 'PUT', { ids });
@@ -113,7 +109,6 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
         const ids = rows.map(item => Number(item.dataset.taskId));
         ids.splice(index < 0 ? ids.length : index, 0, incomingId);
         const task = await api(route(date), 'PUT', { ids, incomingId });
-        // Rebind editing and sorting to the destination's save queue.
         source.row.remove();
         appendTask(task, rows[index] ?? null);
         refreshExpiry();
@@ -291,6 +286,5 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
   next.addEventListener('click', () => show(shift(date ?? currentDay(), step)));
   current.addEventListener('click', () => show(currentDay()));
 
-  // Follow the current day or week on return, while keeping a deliberately browsed date.
   return { open: () => show(current.hidden ? currentDay() : date), flush };
 }

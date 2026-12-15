@@ -266,7 +266,6 @@ function removeFutureSessions(plan, heading) {
   heading.remove();
   while (node && !node.matches('h2,h3,h4')) {
     const next = node.nextElementSibling;
-    // Only discard the empty example. Keep any answers or additional entries.
     if (node.textContent.trim() === 'Session No.: 6' && isEmptyFutureTable(next)) {
       node.remove();
       node = next.nextElementSibling;

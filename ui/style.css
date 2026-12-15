@@ -141,9 +141,12 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 }
 #task-preview { position: fixed; z-index: 3; width: max-content; min-width: min(220px, 90vw); max-width: min(340px, 90vw); max-height: 42vh; overflow: auto; overflow-wrap: anywhere; padding: 13px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px #0003; font-size: 13px; }
 #task-preview strong { color: var(--task-ink); }
-#task-preview ul { display: grid; gap: 7px; padding: 0; margin: 10px 0 0; list-style: none; }
-#task-preview li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; white-space: pre-wrap; }
-#task-preview li::before { content: "✓"; color: var(--task-ink); font-weight: 700; }
+#task-preview ul { padding: 0; margin: 8px -6px -5px; list-style: none; }
+#task-preview label { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: 9px; padding: 6px; border-radius: 6px; cursor: pointer; }
+#task-preview label:hover, #task-preview label:focus-within { background: var(--hover); }
+#task-preview input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: #167970; cursor: pointer; }
+#task-preview span { white-space: pre-wrap; }
+#task-preview small { color: var(--muted); line-height: 18px; }
 .day-number { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px; border-radius: 50px; font-size: 12px; }
 .day.current .day-number { background: var(--accent); color: white; }
 .event-pill { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); border-left: 2px solid var(--tone); border-radius: 3px; padding: 2px 4px; margin-top: 2px; font-size: 10px; line-height: 1.2; color: var(--ink); }

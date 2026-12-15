@@ -194,6 +194,7 @@ const server = createServer(async (request, response) => {
     if (task) {
       const id = Number(task[1]);
       if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid task.');
+      if (method === 'PATCH') return await protectedBody(({ completedOn }) => send(200, store.reopenTask(id, completedOn)));
       if (method === 'PUT') return await protectedBody(({ text, done }) => send(200, store.updateTask(id, text, done)));
       if (method === 'DELETE') {
         store.removeTask(id);
