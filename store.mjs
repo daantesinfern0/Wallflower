@@ -1,14 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
 
 const taskLifetimeMs = 18 * 60 * 60 * 1000;
-// For date-only records, count from the end of that local day. Undated tasks
-// have no calendar entry, so keep them visible until checked off again.
+// Count from local midnight after a date-only completion. Undated tasks stay visible.
 const expiresAt = `(COALESCE(completed_at, unixepoch(completed_on, '+1 day', 'utc') * 1000) + ${taskLifetimeMs})`;
 const visibleTask = `(completed_on IS NULL OR ${expiresAt} > ?)`;
 
 function localDateKey(now, daysAgo = 0) {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo))
     .toISOString().slice(0, 10);
+}
+
+function currentTaskDays(now) {
+  return { daily: localDateKey(now), weekly: localDateKey(now, (now.getDay() + 6) % 7) };
 }
 
 function checkTaskList(period, day) {
@@ -73,12 +76,10 @@ export function openStore(filename) {
         db.exec(`ALTER TABLE patients ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
       }
     }
-    // Ties fall back to creation order, preserving existing lists during migration.
     const taskColumns = db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name);
     if (!taskColumns.includes('position')) {
       db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
     }
-    // Earlier versions only recorded the list date. Leave unknown completion dates empty.
     if (!taskColumns.includes('completed_on')) db.exec('ALTER TABLE tasks ADD COLUMN completed_on TEXT');
     if (!taskColumns.includes('completed_at')) db.exec('ALTER TABLE tasks ADD COLUMN completed_at INTEGER');
     db.exec('CREATE INDEX IF NOT EXISTS tasks_completed ON tasks(completed_on) WHERE done=1');
@@ -120,11 +121,8 @@ export function openStore(filename) {
   return {
     getAppearance,
     carryForwardTasks(now = new Date()) {
-      // Use local calendar boundaries, including across daylight saving and year changes.
-      const today = localDateKey(now);
-      const monday = localDateKey(now, (now.getDay() + 6) % 7);
       transaction(() => {
-        for (const [period, day] of [['daily', today], ['weekly', monday]]) {
+        for (const [period, day] of Object.entries(currentTaskDays(now))) {
           const rows = overdue.all(period, day);
           if (!rows.length) continue;
           let { last } = lastPosition.get(period, day);
@@ -142,16 +140,31 @@ export function openStore(filename) {
     completedTasks(firstDay) {
       checkTaskList('daily', firstDay);
       return db.prepare(`
-        SELECT completed_on AS day, text FROM tasks
+        SELECT id, period, completed_on AS day, text FROM tasks
         WHERE done=1 AND completed_on>=? AND completed_on<date(?, '+42 days')
         ORDER BY completed_on, period, day, position, id
       `).all(firstDay, firstDay);
+    },
+    reopenTask(id, completedOn, now = new Date()) {
+      checkTaskList('daily', completedOn);
+      return transaction(() => {
+        const task = db.prepare(`
+          UPDATE tasks SET done=0, completed_on=NULL, completed_at=NULL
+          WHERE id=? AND done=1 AND completed_on=? RETURNING period, day
+        `).get(id, completedOn);
+        if (!task) throw new Error('This task is no longer marked complete on that date.');
+        const current = currentTaskDays(now)[task.period];
+        if (task.day < current) {
+          moveTask.run(current, lastPosition.get(task.period, current).last + 1, id);
+          task.day = current;
+        }
+        return task;
+      });
     },
     reorderTasks(period, day, ids, incomingId) {
       checkTaskList(period, day);
       return transaction(() => {
         const now = Date.now();
-        // Move and sort in one transaction. A stale destination must leave both lists intact.
         let incoming;
         if (incomingId !== undefined) {
           if (!Number.isSafeInteger(incomingId)) throw new Error('Invalid task.');
@@ -238,7 +251,6 @@ export function openStore(filename) {
       }
       transaction(() => {
         db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
-        // Backups created before the to-do lists have no tasks collection.
         if (data.tasks !== undefined) {
           if (!Array.isArray(data.tasks)) invalid();
           const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position,completed_on,completed_at) VALUES (?,?,?,?,?,?,?,?)');
