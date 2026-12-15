@@ -10,13 +10,14 @@
 <body>
   <header class="app-header" hidden>
     <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
-    <span class="local"><span></span> Local workspace</span>
+    <div class="workspace-status"><button class="icon-button" id="privacy" aria-label="Hide contact and payment details" aria-pressed="false" title="Hide contact and payment details" data-icon="eye"></button><span class="local"><span></span> Local workspace</span></div>
   </header>
   <div class="workspace" hidden>
     <nav class="rail" aria-label="Main navigation">
       <button data-view="tasks" title="To-do lists" aria-label="To-do lists" data-icon="tasks"></button>
       <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
       <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
+      <button data-view="clients" title="Clients" aria-label="Clients" data-icon="clients"></button>
       <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
     </nav>
     <main id="tasks" class="view task-lists" aria-label="To-do lists" hidden>
@@ -118,6 +119,21 @@
         </section>
       </aside>
     </main>
+    <main id="clients" class="view panel" hidden>
+      <header class="section-header">
+        <div><h1>Clients</h1><p class="muted" id="client-count" aria-live="polite"></p></div>
+        <div class="layout-choice" role="group" aria-label="Client layout">
+          <button data-layout="profiles" aria-pressed="true"><span data-icon="rows"></span>Profiles</button>
+          <button data-layout="cards" aria-pressed="false"><span data-icon="cards"></span>Cards</button>
+        </div>
+      </header>
+      <div class="client-tools">
+        <label class="search"><span data-icon="search"></span><input id="client-search" type="search" autocomplete="off" aria-label="Search clients and sessions" placeholder="Search by name, ID, contact or session"></label>
+        <select id="client-filter" aria-label="Filter clients"><option value="">All clients</option><option value="active">Active</option><option value="archived">Archived</option><option value="due">Balance due</option></select>
+        <select id="client-sort" aria-label="Sort clients"><option value="updated">Last updated</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="latest">Latest session</option><option value="count">Most sessions</option><option value="balance">Highest balance</option></select>
+      </div>
+      <div id="client-results"></div>
+    </main>
     <main id="settings" class="view" hidden>
       <section class="panel settings-panel">
         <header class="section-header"><div><h1>Settings</h1><p class="muted">Make the workspace feel comfortable to use.</p></div></header>
@@ -143,6 +159,19 @@
             <legend>Calendar</legend>
             <label class="calendar-option"><input type="checkbox" name="calendarTasks" checked>Show completed tasks on the calendar</label>
             <p class="muted">Completed tasks leave your lists after 18 hours. Turn this on to see them on the calendar on the day you checked them off.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Session fees</legend>
+            <div class="form-row fee-settings">
+              <label>Currency<select name="currency"></select></label>
+              <label>Default session fee<input name="defaultFee" type="text" maxlength="14" inputmode="decimal" placeholder="No default fee" autocomplete="off"></label>
+            </div>
+            <p class="muted">Applies only to new appointments. Existing fees and payments keep their original currency.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Privacy</legend>
+            <label class="calendar-option"><input name="privacy" type="checkbox">Hide contact details, fees and payments</label>
+            <p class="muted">Use the eye in the top bar to switch this on or off. Notes and exported documents stay unchanged.</p>
           </fieldset>
           <p id="settings-status" class="muted" role="status"></p>
         </form>
@@ -179,7 +208,7 @@
       <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
       <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
       <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
-      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, notes, tasks and preferences on this device.</span></label>
+      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, payments, notes, tasks and preferences on this device.</span></label>
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>
@@ -196,6 +225,22 @@
       <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button id="save-password" type="submit" class="primary">Save password</button></footer>
     </form>
   </dialog>
+  <dialog id="billing-dialog">
+    <form id="billing-form" autocomplete="off">
+      <header class="dialog-heading"><h2>Session payments</h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
+      <div class="dialog-body">
+        <p id="billing-session" class="muted"></p>
+        <div class="form-row">
+          <label>Currency<select name="currency"></select></label>
+          <label>Session fee<input name="fee" maxlength="14" inputmode="decimal" placeholder="No fee set"></label>
+        </div>
+        <div id="payment-entries"></div>
+        <button class="quiet" id="add-payment" type="button"><span data-icon="plus"></span>Add payment</button>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary">Save payments</button></footer>
+    </form>
+  </dialog>
   <dialog id="appointment-dialog">
     <form id="appointment-form">
       <header class="dialog-heading"><h2 id="appointment-heading">New appointment</h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
@@ -206,22 +251,33 @@
           <label>Client ID<input name="clientId" maxlength="88" placeholder="Auto-generated"></label>
         </div>
         <div class="form-row">
-          <label>Contact<input name="contact" maxlength="160" placeholder="Phone or email"></label>
+          <label class="sensitive">Contact<input name="contact" maxlength="160" placeholder="Phone or email"></label>
           <div class="photo-control"><label>Client photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button></div>
         </div>
         <div class="form-row">
           <label>Pronouns<input name="pronouns" maxlength="80"></label>
           <label>Age (years)<input name="age" type="number" min="0" max="130" step="1"></label>
         </div>
+        <label>Referral source<input name="source" maxlength="100" placeholder="How did the client find you?"></label>
         <label>Concerns<textarea name="concerns" maxlength="2000" rows="2"></textarea></label>
         <label>Client details<textarea name="details" maxlength="500" rows="2"></textarea></label>
+        <label id="client-archived" hidden><input type="checkbox" name="archived">Archive this client</label>
+        <fieldset id="session-fields">
+        <legend>Appointment</legend>
         <label>Session title<input name="title" maxlength="100" required></label>
+        <div class="form-row">
+          <label>Session type<input name="session_type" maxlength="80" list="therapy-types"></label>
+          <datalist id="therapy-types"><option>Individual</option><option>Couples</option><option>Family</option><option>Group</option></datalist>
+          <label>Format<select name="mode"><option value="">Unspecified</option><option>In person</option><option>Online</option><option>Phone</option></select></label>
+        </div>
         <div class="form-row date-row">
           <label>Date<input type="date" name="day" required min="0001-01-01" max="9999-12-31"></label>
           <label>Start<input type="time" name="start" required></label>
           <label>End<input type="time" name="end" required></label>
         </div>
         <label>Appointment note<textarea name="summary" maxlength="600" rows="2"></textarea></label>
+        <label class="sensitive"><span id="session-fee-label">Session fee</span><input name="fee" inputmode="decimal" maxlength="14" autocomplete="off" placeholder="No fee set"></label>
+        </fieldset>
         <p class="form-error" role="alert" hidden></p>
       </div>
       <footer class="dialog-footer"><button type="button" id="delete-appointment" class="danger" hidden>Remove appointment</button><button type="button" class="quiet" data-close-dialog>Cancel</button><button type="submit" class="primary">Save appointment</button></footer>

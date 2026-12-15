@@ -210,6 +210,91 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 #pinned-plan { flex: none; width: auto; margin: 10px 12px 0; border-inline-start: 3px solid var(--tone); background: var(--soft); }
 #pinned-plan[aria-pressed="true"] { border-color: var(--tone); }
 .settings-panel { height: 100%; overflow: auto; }
+.workspace-status, .client-tools, .layout-choice, .layout-choice button, .client-identity,
+.visit-head, .visit-actions, .client-heading, .bill-actions, .bill-actions label {
+  display: flex; align-items: center; gap: 9px;
+}
+.workspace-status { gap: 16px; }
+#privacy { color: var(--muted); border-color: transparent; }
+#privacy[aria-pressed=true] { background: var(--soft); color: var(--ink); }
+.private .sensitive, .private .fee-settings { display: none; }
+#open-profile { margin-left: auto; flex: none; }
+.profile h2 { overflow-wrap: anywhere; }
+#clients { display: flex; flex-direction: column; }
+#clients .section-header { flex-wrap: wrap; }
+.layout-choice { border-radius: 10px; padding: 4px; gap: 3px; background: var(--surface); }
+.layout-choice button { border: 0; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+.layout-choice button[aria-pressed=true] { background: var(--accent); color: white; }
+.client-tools { padding: 0 24px 18px; flex-wrap: wrap; }
+.client-tools .search { flex: 1 1 220px; max-width: none; color: var(--ink); }
+.client-tools select, .fee-settings :is(input,select) { background: var(--surface); padding: 7px 10px; min-width: 0; }
+#client-results { flex: 1; min-height: 0; overflow: auto; padding: 3px 24px 24px; font-variant-numeric: tabular-nums; }
+#client-results * { min-width: 0; overflow-wrap: anywhere; }
+.client-record, .card-layout > .client-details, .client-cards .client-summary {
+  border: 1px solid var(--line); border-radius: 13px; background: var(--surface);
+}
+.client-record { margin-bottom: 10px; }
+.client-summary { width: 100%; text-align: left; padding: 16px 18px; border: 0; border-radius: 12px; display: grid; align-items: center; gap: 14px; }
+.client-record .client-summary { grid-template-columns: 1.45fr 1fr 1fr 1fr 20px; }
+.private .client-record .client-summary { grid-template-columns: 1.45fr 1fr 1fr 20px; }
+.client-summary:is([aria-expanded=true],[aria-pressed=true]):not(:disabled) { background: var(--soft); }
+.client-summary[aria-expanded=true] { border-radius: 12px 12px 0 0; }
+.client-identity strong { font-size: 16px; }
+.client-field, .client-identity small, .client-field small { display: block; }
+.client-field small, .client-identity small { color: var(--muted); font-size: 12px; margin-block: 2px; }
+.client-details section:first-child .client-field { white-space: pre-wrap; }
+.client-cards .client-summary > .client-field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; justify-content: space-between; }
+.amount-due { color: light-dark(#924d10,#f3c795); font-weight: 600; }
+.client-metrics, .client-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
+.client-details { grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); gap: 26px; padding: 18px; line-height: 1.45; }
+.client-details section:first-child { display: grid; align-content: start; gap: 11px; }
+.client-details section:first-child p:empty { display: none; }
+.client-heading, .visit-head { justify-content: space-between; flex-wrap: wrap; }
+.visit { padding: 13px 0; border-top: 1px solid var(--line); display: grid; gap: 5px; font-size: 13px; }
+.visit:first-of-type { margin-top: 10px; }
+.visit:last-child { padding-bottom: 0; }
+.visit p { white-space: pre-wrap; }
+.visit-actions { flex-wrap: wrap; margin-top: 5px; }
+.bill-actions label { cursor: pointer; gap: 5px; }
+.bill-actions input, #client-archived input { margin: 0; width: 16px; height: 16px; accent-color: var(--tone); }
+.payment-line { color: light-dark(#246052,#abdabc); }
+#client-results.card-layout { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(325px,1fr); gap: 15px; overflow: hidden; }
+.client-cards { display: grid; align-content: start; gap: 12px; grid-template-columns: repeat(auto-fill,minmax(min(100%,245px),1fr)); padding: 4px; }
+.client-cards, .card-layout .client-details { overflow: auto; }
+.client-cards .client-summary { align-content: start; }
+.client-cards .client-summary[aria-pressed=true] { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); }
+.client-cards .client-summary > .client-field { padding-top: 8px; border-top: 1px solid var(--line); }
+.card-layout .client-details { grid-template-columns: minmax(0,1fr); align-content: start; }
+.fee-settings label { display: grid; gap: 6px; min-width: 0; }
+.fee-settings + p { font-size: 13px; margin-top: 7px; }
+#session-fields { margin: 6px 0 0; display: grid; gap: 9px; padding-bottom: 0; min-width: 0; }
+#client-archived { display: flex; gap: 7px; align-items: center; }
+.payment-entry { display: grid; grid-template-columns: 1fr 1.25fr 1.2fr auto; gap: 6px; margin-bottom: 8px; align-items: end; }
+#appointment-dialog .dialog-footer { position: sticky; bottom: 0; }
+#appointment-dialog .dialog-body { scroll-margin-bottom: 70px; }
+#appointment-dialog :is(input,select,textarea) { scroll-margin-bottom: 80px; }
+@media(max-width: 920px) {
+  #clients :is(.client-tools,#client-results) { padding-inline: 13px; }
+  #clients .client-record .client-summary { grid-template-columns: 1.35fr 1fr 1fr 18px; }
+  #clients .client-record .client-summary > :nth-child(2) { display: none; }
+  .private #clients .client-record .client-summary { grid-template-columns: 1.35fr 1fr 18px; }
+}
+@media(max-width: 790px) {
+  #clients { height: calc(100dvh - 90px); min-height: 500px; }
+  .client-details { grid-template-columns: minmax(0,1fr); }
+  #client-results.card-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(120px,36%) 1fr; }
+  .client-cards { display: flex; }
+  .client-cards .client-summary { min-width: min(100%,245px) !important; overflow-y: auto; }
+}
+@media(max-width: 610px) {
+  .client-summary { gap: 7px; padding: 10px; }
+  .client-record .client-identity { grid-column: 1 / -1; }
+  #clients .client-record .client-summary { grid-template-columns: 1fr 1fr 18px; }
+  .private #clients .client-record .client-summary { grid-template-columns: 1fr 18px; }
+  .payment-entry,.fee-settings { grid-template-columns: 1fr 1fr; }
+  .client-tools select { flex: 1 1 120px; }
+  .client-details { padding: 12px; }
+}
 #settings-form { padding: 0 24px 24px; max-width: 740px; }
 .security-settings { margin: 0 24px 28px; padding-top: 17px; border-top: 1px solid var(--line); max-width: 692px; display: grid; gap: 9px; }
 .security-actions { display: flex; flex-wrap: wrap; gap: 8px; }

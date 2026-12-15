@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
+import { billingVault } from './billing.mjs';
+import { validateBill, validateFee } from './ui/money.js';
 
 const taskLifetimeMs = 18 * 60 * 60 * 1000;
 // Count from local midnight after a date-only completion. Undated tasks stay visible.
@@ -52,6 +54,10 @@ export function openStore(filename) {
       html TEXT NOT NULL, preview TEXT NOT NULL, updated TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS billing (
+      appointment_id INTEGER PRIMARY KEY REFERENCES appointments(id) ON DELETE CASCADE,
+      sealed BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS tasks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       period TEXT NOT NULL CHECK(period IN ('daily', 'weekly')),
@@ -71,9 +77,15 @@ export function openStore(filename) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const columns = db.prepare('PRAGMA table_info(patients)').all();
-    for (const name of ['pronouns', 'age', 'concerns']) {
+    for (const name of ['pronouns', 'age', 'concerns', 'source', 'updated', 'archived']) {
       if (!columns.some(column => column.name === name)) {
         db.exec(`ALTER TABLE patients ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+      }
+    }
+    const sessionColumns = db.prepare('PRAGMA table_info(appointments)').all();
+    for (const name of ['session_type', 'mode']) {
+      if (!sessionColumns.some(column => column.name === name)) {
+        db.exec(`ALTER TABLE appointments ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
       }
     }
     const taskColumns = db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name);
@@ -89,14 +101,44 @@ export function openStore(filename) {
     throw error;
   }
   const putPreference = db.prepare('INSERT OR REPLACE INTO preferences VALUES (?, ?)');
+  const vault = billingVault(db, filename === ':memory:');
+  const getBill = db.prepare('SELECT sealed FROM billing WHERE appointment_id=?');
+  const putBill = db.prepare('INSERT OR REPLACE INTO billing VALUES (?,?)');
+  const touch = db.prepare("UPDATE patients SET updated=? WHERE id=(SELECT patient_id FROM appointments WHERE id=?)");
+  function defaults() {
+    const row = db.prepare("SELECT value FROM preferences WHERE key='fee'").get();
+    return row ? vault.open('default', row.value) : { currency: 'INR', fee: null };
+  }
+  function clientSettings() {
+    const rows = db.prepare("SELECT key, value FROM preferences WHERE key IN ('layout','privacy')").all();
+    return { ...Object.fromEntries(rows.map(row => [row.key, row.value])), ...defaults() };
+  }
+  function saveSettings({ currency, fee, privacy, layout }) {
+    if (layout !== undefined) {
+      if (!['profiles','cards'].includes(layout)) throw new Error('Invalid layout.');
+      putPreference.run('layout',layout);
+    }
+    if (privacy !== undefined) {
+      if (!['on','off'].includes(privacy)) throw new Error('Invalid privacy setting.');
+      putPreference.run('privacy',privacy);
+    }
+    if (currency !== undefined || fee !== undefined) putPreference.run('fee',vault.seal('default',validateFee({ currency, fee })));
+  }
+  function bills() {
+    return db.prepare('SELECT * FROM billing').all().map(({ appointment_id, sealed }) =>
+      ({ appointment_id, ...vault.open(appointment_id, sealed) }));
+  }
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks')");
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
-  const addPatient = db.prepare('INSERT INTO patients (id,name,contact,details,photo,pronouns,age,concerns) VALUES (?,?,?,?,?,?,?,?)');
-  const updatePatient = db.prepare('UPDATE patients SET name=?, contact=?, details=?, photo=?, pronouns=?, age=?, concerns=? WHERE id=?');
+  const addPatient = db.prepare('INSERT INTO patients (id,name,contact,details,photo,pronouns,age,concerns,source,updated,archived) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+  const updatePatient = db.prepare('UPDATE patients SET id=?,name=?,contact=?,details=?,photo=?,pronouns=?,age=?,concerns=?,source=?,updated=?,archived=? WHERE id=?');
+  function clientValues(p, archived = '') {
+    return [p.name,p.contact,p.details,p.photo,p.pronouns,p.age,p.concerns,p.source ?? '',new Date().toISOString(),archived];
+  }
   const addAppointment = db.prepare(`
-    INSERT INTO appointments(patient_id,title,day,start,end,summary) VALUES (?,?,?,?,?,?)
+    INSERT INTO appointments(patient_id,title,day,start,end,summary,session_type,mode) VALUES (?,?,?,?,?,?,?,?)
   `);
   const saveNote = db.prepare(`
     INSERT INTO notes VALUES (?,?,?,?) ON CONFLICT(appointment_id) DO UPDATE SET
@@ -110,6 +152,7 @@ export function openStore(filename) {
       return result;
     } catch (error) {
       db.exec('ROLLBACK');
+      if (filename !== ':memory:') vault.clear();
       throw error;
     }
   };
@@ -120,6 +163,31 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    saveClientSettings(settings) {
+      transaction(() => saveSettings(settings));
+    },
+    saveClient(client) {
+      transaction(() => {
+        const { id, newId } = client;
+        db.exec('PRAGMA defer_foreign_keys = ON');
+        if (!updatePatient.run(newId,...clientValues(client, client.archived ? 'yes' : ''),id).changes) {
+          throw new Error('This client could not be found.');
+        }
+        if (id !== newId) {
+          db.prepare('UPDATE appointments SET patient_id=? WHERE patient_id=?').run(newId,id);
+          db.prepare('UPDATE treatment_plans SET client_id=? WHERE client_id=?').run(newId,id);
+        }
+      });
+    },
+    saveBill(id, bill) {
+      return transaction(() => {
+        const updated = new Date().toISOString();
+        if (!touch.run(updated,id).changes) throw new Error('This session could not be found.');
+        const value = validateBill(bill);
+        putBill.run(id, vault.seal(id,value));
+        return { updated, bill: value };
+      });
+    },
     carryForwardTasks(now = new Date()) {
       transaction(() => {
         for (const [period, day] of Object.entries(currentTaskDays(now))) {
@@ -228,6 +296,7 @@ export function openStore(filename) {
     },
     backup() {
       return transaction(() => ({
+        billing: bills(), clientSettings: clientSettings(),
         patients: db.prepare('SELECT * FROM patients').all(),
         treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
         tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
@@ -238,8 +307,8 @@ export function openStore(filename) {
     restore(data) {
       const invalid = () => { throw new Error('The backup contains invalid workspace data.'); };
       const schema = {
-        patients: ['id','name','contact','details','photo','pronouns','age','concerns'],
-        appointments: ['id','patient_id','title','day','start','end','summary','cancelled'],
+        patients: ['id','name','contact','details','photo','pronouns','age','concerns','source','updated','archived'],
+        appointments: ['id','patient_id','title','day','start','end','summary','cancelled','session_type','mode'],
         notes: ['appointment_id','html','preview','updated'],
         treatment_plans: ['client_id','html','updated']
       };
@@ -274,7 +343,8 @@ export function openStore(filename) {
           if (!Array.isArray(data[table])) invalid();
           const insert = db.prepare('INSERT INTO '+table+' ('+cols.join(',')+') VALUES ('+cols.map(()=>'?').join(',')+')');
           for (const record of data[table]) {
-            const row = table === 'patients' ? { pronouns: '', age: '', concerns: '', ...record } : record;
+            const row = table === 'patients' ? { pronouns: '', age: '', concerns: '', source:'', updated:'', archived:'', ...record } :
+              table === 'appointments' ? { session_type:'', mode:'', ...record } : record;
             if (!row || cols.some(c => (table === 'appointments' && c === 'id' || c === 'appointment_id')
               ? !Number.isSafeInteger(row[c]) || row[c] < 1 : c === 'cancelled' ? ![0,1].includes(row[c]) : typeof row[c] !== 'string')) invalid();
             if (table === 'appointments' && (!/^\d{4}-\d{2}-\d{2}$/.test(row.day) ||
@@ -284,48 +354,73 @@ export function openStore(filename) {
           }
         }
         for (const [k,v] of Object.entries(data.preferences)) putPreference.run(k,v);
+        if (data.clientSettings !== undefined) saveSettings(data.clientSettings);
+        if (data.billing !== undefined) {
+          if (!Array.isArray(data.billing)) invalid();
+          const insert = db.prepare('INSERT INTO billing VALUES (?,?)');
+          for (const bill of data.billing) {
+            const id = bill?.appointment_id;
+            if (!Number.isSafeInteger(id) || id < 1) invalid();
+            insert.run(id, vault.seal(id,validateBill(bill)));
+          }
+        }
       });
     },
     snapshot() {
+      const byId = new Map(bills().map(({appointment_id, ...bill}) => [appointment_id,bill]));
       return {
-        patients: db.prepare('SELECT * FROM patients ORDER BY name COLLATE NOCASE').all(),
+        clientSettings: clientSettings(),
+        patients: db.prepare(`SELECT patients.*, treatment_plans.updated AS plan_updated FROM patients
+          LEFT JOIN treatment_plans ON patients.id=treatment_plans.client_id ORDER BY name COLLATE NOCASE`).all(),
         appointments: db.prepare(`
           SELECT appointments.*, notes.updated AS note_updated, notes.preview AS note_preview
           FROM appointments LEFT JOIN notes ON appointments.id=notes.appointment_id
           ORDER BY day, start, id
-        `).all(),
+        `).all().map(row => ({ ...row, bill: byId.get(row.id) })),
         preferences: getAppearance()
       };
     },
-    saveAppointment({ id, patient, title, day, start, end, summary }) {
+    saveAppointment({ id, patient, title, day, start, end, summary, session_type = '', mode = '', terms }) {
       return transaction(() => {
         const appointment = id && db.prepare('SELECT * FROM appointments WHERE id=? AND cancelled=0').get(id);
         if (id && !appointment) throw new Error('This appointment is no longer available.');
         const patientId = appointment?.patient_id ?? patient.id;
         if (patientId) {
-          if (updatePatient.run(patient.name, patient.contact, patient.details, patient.photo, patient.pronouns, patient.age, patient.concerns, patientId).changes !== 1) {
+          const archived = id ? db.prepare('SELECT archived FROM patients WHERE id=?').get(patientId)?.archived : '';
+          if (updatePatient.run(patientId,...clientValues(patient,archived),patientId).changes !== 1) {
             throw new Error('This client could not be found.');
           }
         } else {
-          addPatient.run(patient.newId, patient.name, patient.contact, patient.details, patient.photo, patient.pronouns, patient.age, patient.concerns);
+          addPatient.run(patient.newId,...clientValues(patient));
         }
         if (id) {
-          db.prepare('UPDATE appointments SET title=?, day=?, start=?, end=?, summary=? WHERE id=?')
-            .run(title, day, start, end, summary, id);
-          return id;
+          db.prepare('UPDATE appointments SET title=?, day=?, start=?, end=?, summary=?, session_type=?, mode=? WHERE id=?')
+            .run(title, day, start, end, summary, session_type, mode, id);
+        } else {
+          id = Number(addAppointment.run(patientId ?? patient.newId,title,day,start,end,summary,session_type,mode).lastInsertRowid);
+          terms ??= defaults();
         }
-        return Number(addAppointment.run(patientId ?? patient.newId, title, day, start, end, summary).lastInsertRowid);
+        if (terms) {
+          const existing = getBill.get(id);
+          const old = existing && vault.open(id,existing.sealed);
+          if (old?.payments.length && old.currency !== terms.currency) throw new Error('Keep the original payment currency.');
+          const bill = validateBill({ ...terms, payments: old?.payments ?? [] });
+          putBill.run(id,vault.seal(id,bill));
+        }
+        return id;
       });
     },
     cancelAppointment(id) {
       if (db.prepare('UPDATE appointments SET cancelled=1 WHERE id=? AND cancelled=0').run(id).changes !== 1) {
         throw new Error('This appointment is no longer available.');
       }
+      touch.run(new Date().toISOString(),id);
     },
     moveAppointment(id, day) {
       if (db.prepare('UPDATE appointments SET day=? WHERE id=? AND cancelled=0').run(day, id).changes !== 1) {
         throw new Error('This appointment is no longer available.');
       }
+      touch.run(new Date().toISOString(),id);
     },
     getPassword() {
       return db.prepare('SELECT digest FROM workspace_password WHERE singleton=1').get()?.digest ?? '';
@@ -353,6 +448,6 @@ export function openStore(filename) {
         if (calendarTasks !== undefined) putPreference.run('calendarTasks', calendarTasks);
       });
     },
-    close() { db.close(); }
+    close() { vault.clear(); db.close(); }
   };
 }
