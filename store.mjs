@@ -41,9 +41,11 @@ export function openStore(filename) {
     CREATE TABLE IF NOT EXISTS tasks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       period TEXT NOT NULL CHECK(period IN ('daily', 'weekly')),
-      day TEXT NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0,1))
+      day TEXT NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0,1)),
+      position INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS tasks_list ON tasks(period, day);
+    CREATE INDEX IF NOT EXISTS tasks_unfinished ON tasks(period, day) WHERE done=0;
     CREATE TABLE IF NOT EXISTS treatment_plans (
       client_id TEXT PRIMARY KEY REFERENCES patients(id) ON DELETE CASCADE,
       html TEXT NOT NULL, updated TEXT NOT NULL
@@ -60,6 +62,10 @@ export function openStore(filename) {
         db.exec(`ALTER TABLE patients ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
       }
     }
+    // Ties fall back to creation order, preserving existing lists during migration.
+    if (!db.prepare('PRAGMA table_info(tasks)').all().some(column => column.name === 'position')) {
+      db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -67,6 +73,9 @@ export function openStore(filename) {
   }
   const putPreference = db.prepare('INSERT OR REPLACE INTO preferences VALUES (?, ?)');
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent')");
+  const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
+  const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
+  const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
   const addPatient = db.prepare('INSERT INTO patients (id,name,contact,details,photo,pronouns,age,concerns) VALUES (?,?,?,?,?,?,?,?)');
   const updatePatient = db.prepare('UPDATE patients SET name=?, contact=?, details=?, photo=?, pronouns=?, age=?, concerns=? WHERE id=?');
   const addAppointment = db.prepare(`
@@ -94,14 +103,42 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    carryForwardTasks(now = new Date()) {
+      // Use local calendar boundaries, including across daylight saving and year changes.
+      const dayKey = offset => new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - offset))
+        .toISOString().slice(0, 10);
+      const today = dayKey(0);
+      const monday = dayKey((now.getDay() + 6) % 7);
+      transaction(() => {
+        for (const [period, day] of [['daily', today], ['weekly', monday]]) {
+          const rows = overdue.all(period, day);
+          if (!rows.length) continue;
+          let { last } = lastPosition.get(period, day);
+          for (const { id } of rows) moveTask.run(day, ++last, id);
+        }
+      });
+    },
     listTasks(period, day) {
       checkTaskList(period, day);
-      return db.prepare('SELECT id, text, done FROM tasks WHERE period=? AND day=? ORDER BY id').all(period, day);
+      return db.prepare('SELECT id, text, done FROM tasks WHERE period=? AND day=? ORDER BY position, id').all(period, day);
+    },
+    reorderTasks(period, day, ids) {
+      checkTaskList(period, day);
+      transaction(() => {
+        const remaining = new Set(db.prepare('SELECT id FROM tasks WHERE period=? AND day=?').all(period, day).map(row => row.id));
+        if (!Array.isArray(ids) || ids.length !== remaining.size || !ids.every(id => remaining.delete(id))) {
+          throw new Error('The task list changed. Reopen it and try again.');
+        }
+        ids.forEach((id, index) => moveTask.run(day, index + 1, id));
+      });
     },
     addTask(period, day, text) {
       checkTaskList(period, day);
       text = taskText(text);
-      const { lastInsertRowid } = db.prepare('INSERT INTO tasks(period, day, text) VALUES (?,?,?)').run(period, day, text);
+      const { lastInsertRowid } = db.prepare(`
+        INSERT INTO tasks(period, day, text, position)
+        SELECT ?, ?, ?, COALESCE(MAX(position), 0) + 1 FROM tasks WHERE period=? AND day=?
+      `).run(period, day, text, period, day);
       return { id: lastInsertRowid, text, done: 0 };
     },
     updateTask(id, text, done) {
@@ -159,11 +196,13 @@ export function openStore(filename) {
         // Backups created before the to-do lists have no tasks collection.
         if (data.tasks !== undefined) {
           if (!Array.isArray(data.tasks)) invalid();
-          const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done) VALUES (?,?,?,?,?)');
+          const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position) VALUES (?,?,?,?,?,?)');
           for (const task of data.tasks) {
             if (!Number.isSafeInteger(task?.id) || task.id < 1 || ![0, 1].includes(task.done)) invalid();
+            const position = task.position === undefined ? 0 : task.position;
+            if (!Number.isSafeInteger(position) || position < 0 || position > 2147483647) invalid();
             checkTaskList(task.period, task.day);
-            insertTask.run(task.id, task.period, task.day, taskText(task.text), task.done);
+            insertTask.run(task.id, task.period, task.day, taskText(task.text), task.done, position);
           }
         }
         for (const [table, cols] of Object.entries(schema)) {

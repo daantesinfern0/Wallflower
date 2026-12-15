@@ -172,12 +172,22 @@ const server = createServer(async (request, response) => {
         send(200, { hasPassword: Boolean(store.getPassword()) });
       });
     }
-    if (method === 'GET' && path === 'api/state') return send(200, store.snapshot());
+    if (method === 'GET' && path === 'api/state') {
+      store.carryForwardTasks();
+      return send(200, store.snapshot());
+    }
     const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (taskList) {
       const [, period, day] = taskList;
-      if (method === 'GET') return send(200, store.listTasks(period, day));
+      if (method === 'GET') {
+        store.carryForwardTasks();
+        return send(200, store.listTasks(period, day));
+      }
       if (method === 'POST') return await protectedBody(({ text }) => send(200, store.addTask(period, day, text)));
+      if (method === 'PUT') return await protectedBody(({ ids }) => {
+        store.reorderTasks(period, day, ids);
+        send(200, {});
+      });
     }
     const task = /^api\/tasks\/(\d+)$/.exec(path);
     if (task) {

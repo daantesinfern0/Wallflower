@@ -52,11 +52,77 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     return pending;
   }
 
+  function reorder(row, before) {
+    if (row === before || row.nextElementSibling === before) return;
+    list.insertBefore(row, before);
+    enqueue(async () => {
+      // Include any adds or removals that finished while this move was queued.
+      const ids = Array.from(list.children, item => Number(item.dataset.taskId));
+      try {
+        await api(route(date), 'PUT', { ids });
+      } catch (error) {
+        show(date);
+        throw error;
+      }
+    });
+  }
+
+  let dragging;
+  function clearMarker() {
+    list.querySelector('.drop-before, .drop-after')?.classList.remove('drop-before', 'drop-after');
+  }
+  function endDrag() {
+    dragging?.classList.remove('dragging');
+    dragging = undefined;
+    clearMarker();
+  }
+  list.addEventListener('dragstart', event => {
+    if (!event.target.matches('.task-grip')) return;
+    dragging = event.target.closest('.task-row');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-wallflower-task', dragging.dataset.taskId);
+    event.dataTransfer.setDragImage(dragging, 10, 16);
+    dragging.classList.add('dragging');
+  });
+  list.addEventListener('dragover', event => {
+    if (!dragging) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    clearMarker();
+    const target = event.target.closest('.task-row') ??
+      (event.clientY < list.firstElementChild?.getBoundingClientRect().top ? list.firstElementChild : list.lastElementChild);
+    if (!target || target === dragging) return;
+    const rect = target.getBoundingClientRect();
+    target.classList.add(event.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+  });
+  list.addEventListener('dragleave', event => {
+    if (!list.contains(event.relatedTarget)) clearMarker();
+  });
+  list.addEventListener('drop', event => {
+    if (!dragging) return;
+    event.preventDefault();
+    const target = list.querySelector('.drop-before, .drop-after');
+    if (target) reorder(dragging, target.matches('.drop-before') ? target : target.nextElementSibling);
+    endDrag();
+  });
+  list.addEventListener('dragend', endDrag);
+
   function appendTask(task) {
     const row = document.querySelector('#task-row').content.firstElementChild.cloneNode(true);
+    row.dataset.taskId = task.id;
+    const grip = row.querySelector('.task-grip');
     const box = row.querySelector('input');
     const text = row.querySelector('textarea');
-    const remove = row.querySelector('button');
+    const remove = row.querySelector('.task-remove');
+    grip.innerHTML = svg('grip');
+    grip.setAttribute('aria-label', 'Reorder ' + task.text);
+    grip.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      if (event.key === 'ArrowUp' && row.previousElementSibling) reorder(row, row.previousElementSibling);
+      if (event.key === 'ArrowDown' && row.nextElementSibling) reorder(row, row.nextElementSibling.nextElementSibling);
+      grip.focus();
+    });
     box.checked = Boolean(task.done);
     box.setAttribute('aria-label', task.text);
     text.value = task.text;
@@ -79,6 +145,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
           await api('tasks/' + task.id, 'PUT', change);
           Object.assign(task, change);
           box.setAttribute('aria-label', task.text);
+          grip.setAttribute('aria-label', 'Reorder ' + task.text);
         } catch (error) {
           if (box.checked === change.done) box.checked = Boolean(task.done);
           if (text.value.trim() === change.text) text.value = task.text;
@@ -105,10 +172,14 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     });
     box.addEventListener('change', save);
     remove.addEventListener('click', () => {
-      if (!confirm('Remove this task?')) return;
+      remove.disabled = true;
       enqueue(async () => {
-        await api('tasks/' + task.id, 'DELETE');
-        row.remove();
+        try {
+          await api('tasks/' + task.id, 'DELETE');
+          row.remove();
+        } finally {
+          remove.disabled = false;
+        }
       });
     });
     list.append(row);
@@ -127,6 +198,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
         panel.querySelector('.task-date').textContent = weekly
           ? formatter.formatRange(date, shift(date, 6)) : formatter.format(date);
         current.hidden = +date === +currentDay();
+        endDrag();
         list.replaceChildren();
         tasks.forEach(appendTask);
         list.scrollTop = 0;

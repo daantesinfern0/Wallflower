@@ -90,7 +90,13 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .task-form input { flex: 1; min-width: 0; padding: 9px 12px; background: var(--surface); border-color: transparent; }
 .task-form input::placeholder { color: var(--muted); }
 .task-items { min-height: 0; overflow: auto; margin: 0; padding: 6px 24px 18px; list-style: none; }
-.task-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 32px; align-items: start; gap: 12px; padding: 5px 0; }
+.task-row { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr) 32px; align-items: start; gap: 10px; padding: 5px 0; }
+.task-grip { display: grid; place-items: center; height: 32px; padding: 0; border: 0; color: var(--muted); cursor: grab; }
+.task-grip svg { pointer-events: none; }
+.task-grip:active { cursor: grabbing; }
+.task-row.dragging { opacity: .45; }
+.task-row.drop-before { box-shadow: inset 0 2px var(--tone); }
+.task-row.drop-after { box-shadow: inset 0 -2px var(--tone); }
 .task-row input { appearance: none; display: grid; place-items: center; margin: 6px 0; width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 2px; cursor: pointer; }
 .task-row input:checked { background: var(--tone); border-color: var(--tone); }
 .task-row input:checked::before { content: ""; width: 5px; height: 10px; border: solid white; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(40deg); }

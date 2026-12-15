@@ -3,6 +3,7 @@ import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 
 const icons = {
+  grip: '<path stroke-width="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/>',
   tasks: '<path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
   flower: '<path d="M12 9c-5-8-11 0-4 3-7 3-1 11 4 3 5 8 11 0 4-3 7-3 1-11-4-3Z"/><circle cx="12" cy="12" r="1.6"/>',
@@ -89,6 +90,7 @@ const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, 
 async function api(route, method = 'GET', body) {
   const response = await fetch('api/' + route, {
     method,
+    keepalive: route.startsWith('tasks/') && method !== 'GET',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -297,9 +299,24 @@ function updateView(next) {
     else button.removeAttribute('aria-current');
   }
   if (next === 'calendar') renderCalendar();
-  if (next === 'tasks') taskPanels.forEach(panel => panel.open());
+  clearTimeout(taskMidnight);
+  if (next === 'tasks') openTaskLists();
   if (next === 'notes') renderHistory();
 }
+
+let taskMidnight;
+function openTaskLists() {
+  taskPanels.forEach(panel => panel.open());
+  const midnight = new Date();
+  midnight.setHours(24, 0, 0, 0);
+  taskMidnight = setTimeout(() => {
+    if (workspaceOpen && !locking && view === 'tasks') openTaskLists();
+  }, midnight.getTime() - Date.now());
+}
+
+window.addEventListener('pagehide', () => {
+  if (workspaceOpen && view === 'tasks') taskPanels.forEach(panel => panel.flush());
+});
 
 async function navigate(next, id, requestedPlan) {
   if (changingView) return;
