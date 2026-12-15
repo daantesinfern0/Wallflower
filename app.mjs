@@ -17,6 +17,8 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
+  ['money.js', ['money.js', 'text/javascript; charset=utf-8']],
   ['tasks.js', ['tasks.js', 'text/javascript; charset=utf-8']],
   ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
@@ -47,6 +49,18 @@ function appointment(data) {
   appointmentDay(day);
   const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!time.test(start) || !time.test(end) || start >= end) throw new Error('Choose an end time after the start time.');
+  return {
+    id, day, start, end,
+    title: field(data.title, 100, true).trim(),
+    summary: field(data.summary, 600),
+    session_type: field(data.session_type ?? '', 80).trim(),
+    mode: field(data.mode ?? '', 50).trim(),
+    terms: data.terms,
+    patient: profile(patient)
+  };
+}
+
+function profile(patient, editing = false) {
   const age = field(patient.age ?? '', 3);
   if (age && (!/^\d+$/.test(age) || Number(age) > 130)) throw new Error('Enter an age between 0 and 130.');
   const photo = field(patient.photo, 1_200_000);
@@ -54,20 +68,18 @@ function appointment(data) {
     throw new Error('Choose a PNG, JPEG, WebP or GIF photo.');
   }
   return {
-    id, day, start, end,
-    title: field(data.title, 100, true).trim(),
-    summary: field(data.summary, 600),
-    patient: {
-      id: patient.id ? field(patient.id, 88) : undefined,
-      newId: patient.id || id ? undefined : field(patient.newId?.trim() || 'WF-' + randomUUID().slice(0, 8).toUpperCase(), 88),
-      name: field(patient.name, 100, true).trim(),
-      pronouns: field(patient.pronouns ?? '', 80).trim(),
-      age: age ? String(Number(age)) : '',
-      concerns: field(patient.concerns ?? '', 2000),
-      contact: field(patient.contact, 160),
-      details: field(patient.details, 500),
-      photo
-    }
+    id: editing || patient.id ? field(patient.id, 88, true) : undefined,
+    newId: editing ? field(patient.newId, 88, true).trim() :
+      field(patient.newId?.trim() || 'WF-' + randomUUID().slice(0, 8).toUpperCase(), 88),
+    name: field(patient.name, 100, true).trim(),
+    pronouns: field(patient.pronouns ?? '', 80).trim(),
+    age: age ? String(Number(age)) : '',
+    concerns: field(patient.concerns ?? '', 2000),
+    contact: field(patient.contact, 160),
+    details: field(patient.details, 500),
+    source: field(patient.source ?? '', 100).trim(),
+    archived: patient.archived === true,
+    photo
   };
 }
 
@@ -200,6 +212,22 @@ const server = createServer(async (request, response) => {
         store.removeTask(id);
         return send(200, {});
       }
+    }
+    if (method === 'PUT' && path === 'api/clients') {
+      return await protectedBody(body => {
+        store.saveClient(profile(body, true));
+        send(200, {});
+      });
+    }
+    if (method === 'PUT' && path === 'api/client-settings') {
+      return await protectedBody(body => {
+        store.saveClientSettings(body);
+        send(200, {});
+      });
+    }
+    const billing = /^api\/billing\/(\d+)$/.exec(path);
+    if (method === 'PUT' && billing) {
+      return await protectedBody(body => send(200,store.saveBill(Number(billing[1]),body)));
     }
     if (method === 'POST' && path === 'api/appointments') {
       return await protectedBody(body => send(200, { id: store.saveAppointment(appointment(body)) }));

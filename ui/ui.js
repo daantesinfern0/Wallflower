@@ -1,8 +1,17 @@
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
+import { createClients } from './clients.js';
+import { amount, parseFee, currencies } from './money.js';
 
 const icons = {
+  clients: '<circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/>',
+  rows: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
+  cards: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+  edit: '<path d="m15 5 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1Z"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  eye: '<path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  hidden: '<path d="M3 3l18 18M9 5Q16 3 22 12l-3 4M6 7l-4 5q7 11 15 6"/>',
   check: '<path d="M4 12l5 5L20 6" stroke-width="2.5"/>',
   grip: '<path stroke-width="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/>',
   tasks: '<path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/>',
@@ -66,6 +75,8 @@ const previousPlanTemplate = [
   ['Review and revisions', 'Review date: ____. What has shifted since the last review? What will we continue or change?']
 ].map(([heading, prompt]) => '<h3>' + heading + '</h3><p>' + prompt + '</p>').join('');
 let editingId;
+let editingProfile;
+let sessionCurrency;
 let clientPhoto = '';
 let photoRead = Promise.resolve();
 let photoVersion = 0;
@@ -87,6 +98,8 @@ let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
 const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor }));
+const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, localDay,
+  api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 
 async function api(route, method = 'GET', body) {
   const response = await fetch('api/' + route, {
@@ -136,7 +149,7 @@ function appointmentCard(session) {
     '"><div class="appointment-top">' + avatar(client) +
     '<div><h3>' + escape(client.name) + '</h3><p class="muted">' + escape(session.title) +
     '</p></div></div><div class="appointment-info"><p><strong>' + timeRange(session) +
-    '</strong> · ' + escape(client.id) + '</p><p>' + escape(client.contact || 'No contact details') +
+    '</strong> · ' + escape(client.id) + '</p><p class="sensitive">' + escape(client.contact || 'No contact details') +
     '</p><p>Last appointment ' + (earlier ? escape(displayDate(earlier.day)) : '—') +
     '</p></div>' + (session.summary ? '<p class="appointment-summary">' + escape(session.summary) + '</p>' : '') +
     '<div class="appointment-actions"><button class="quiet compact" data-edit="' + session.id +
@@ -411,8 +424,10 @@ function renderHistory() {
       (client.pronouns ? '<span>Pronouns · ' + escape(client.pronouns) + '</span>' : '') +
       (client.age ? '<span>Age · ' + escape(client.age) + '</span>' : '') + '</p>' : '') +
     (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
-    (client.contact ? '<p>' + escape(client.contact) + '</p>' : '') +
-    (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div></div>';
+    (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') +
+    (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div>' +
+    '<button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + svg('clients') + '</button></div>';
+  $('#open-profile').onclick = () => navigate('clients',clientId);
   const sessions = data.appointments.filter(session => session.patient_id === client.id &&
     (session.note_updated || (planClientId && session === currentSession && !session.cancelled))).reverse();
   $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
@@ -423,7 +438,7 @@ function renderHistory() {
     : empty('notes', 'No saved notes yet', 'Save a session note to add it to this history.');
 }
 
-function updateView(next) {
+function updateView(next, clientId) {
   hideTaskPreview();
   view = next;
   for (const section of $$('.view')) section.hidden = section.id !== next;
@@ -435,6 +450,8 @@ function updateView(next) {
   clearTimeout(taskMidnight);
   if (next === 'tasks') openTaskLists();
   if (next === 'notes') renderHistory();
+  if (next === 'clients') clients.show(clientId);
+  else clients.hide();
 }
 
 let taskMidnight;
@@ -455,6 +472,9 @@ async function navigate(next, id, requestedPlan) {
   if (changingView) return;
   changingView = true;
   try {
+    if (view === 'settings') await settingsQueue;
+    const targetClient = next === 'clients' ? id : undefined;
+    if (next === 'clients') id = undefined;
     if (view === 'calendar') await taskUpdates;
     if (view === 'notes' && !(await flushNote())) return;
     if (view === 'tasks') await Promise.all(taskPanels.map(panel => panel.flush()));
@@ -490,7 +510,7 @@ async function navigate(next, id, requestedPlan) {
     $('[data-transfer="plan-pdf"]').hidden = !planClientId;
     for (const button of $$('[data-format], [data-template]')) button.disabled = !hasDocument;
     for (const button of $$('[data-template]')) button.hidden = Boolean(planClientId);
-    updateView(next);
+    updateView(next,targetClient);
   } catch (error) {
     notify(error.message);
   } finally {
@@ -525,7 +545,7 @@ async function flushNote() {
     if (!plan) {
       session.note_preview = preview;
       session.note_updated = updated;
-    }
+    } else byClient(plan).plan_updated = updated;
     renderHistory();
     $('#note-status').textContent = noteRevision === revision ? 'Saved on this computer' : 'Saving…';
     return true;
@@ -586,6 +606,8 @@ function populateClient() {
   appointmentFields.contact.value = client?.contact ?? '';
   for (const key of ['pronouns', 'age', 'concerns']) appointmentFields[key].value = client?.[key] ?? '';
   appointmentFields.details.value = client?.details ?? '';
+  appointmentFields.source.value = client?.source ?? '';
+  appointmentFields.archived.checked = Boolean(client?.archived);
   appointmentFields.photo.value = '';
   clientPhoto = client?.photo ?? '';
   photoVersion++;
@@ -593,21 +615,32 @@ function populateClient() {
   $('#remove-photo').hidden = !clientPhoto;
 }
 
-function openAppointment(session, clientId) {
+function openAppointment(session, clientId, profileOnly = false) {
   appointmentForm.reset();
   showFormError(appointmentForm);
   editingId = session?.id;
+  editingProfile = profileOnly;
   appointmentFields.client.innerHTML = '<option value="">New client</option>' + data.patients.map(client =>
     '<option value="' + escape(client.id) + '">' + escape(client.name + ' · ' + client.id) + '</option>').join('');
   appointmentFields.client.value = session?.patient_id ?? clientId ?? '';
-  $('#client-choice').hidden = Boolean(session);
+  $('#client-choice').hidden = Boolean(session) || profileOnly;
+  $('#session-fields').hidden = $('#session-fields').disabled = profileOnly;
+  $('#client-archived').hidden = !profileOnly;
   populateClient();
+  if (profileOnly) appointmentFields.clientId.readOnly = false;
+  appointmentFields.clientId.required = profileOnly;
+  appointmentFields.session_type.value = session?.session_type ?? 'Individual';
+  appointmentFields.mode.value = session?.mode ?? '';
+  sessionCurrency = session?.bill?.currency ?? data.clientSettings.currency;
+  $('#session-fee-label').textContent = 'Session fee (' + sessionCurrency + ')';
+  appointmentFields.fee.value = amount(session ? session.bill?.fee : data.clientSettings.fee, sessionCurrency);
   appointmentFields.title.value = session?.title ?? 'Individual therapy';
-  appointmentFields.day.value = session?.day ?? selectedDay;
+  appointmentFields.day.value = session?.day ?? (view === 'clients' ? localDay() : selectedDay);
   appointmentFields.start.value = session?.start ?? '09:00';
   appointmentFields.end.value = session?.end ?? '09:50';
   appointmentFields.summary.value = session?.summary ?? '';
-  $('#appointment-heading').textContent = session ? 'Edit appointment' : 'New appointment';
+  $('#appointment-heading').textContent = profileOnly ? 'Edit client profile' : session ? 'Edit appointment' : 'New appointment';
+  appointmentForm.querySelector('[type=submit]').textContent = profileOnly ? 'Save profile' : 'Save appointment';
   $('#delete-appointment').hidden = !session;
   appointmentDialog.showModal();
 }
@@ -652,6 +685,7 @@ $('#remove-photo').addEventListener('click', () => {
 async function reloadData() {
   data = await api('state');
   currentSession = currentSession && byAppointment(currentSession.id);
+  if (planClientId) $('#note-date').textContent = byClient(planClientId)?.name ?? '';
   if (currentSession && !planClientId) {
     $('#note-title').textContent = currentSession.title;
     $('#note-date').textContent = sessionDate(currentSession) + (currentSession.cancelled ? ' · Removed from calendar' : '');
@@ -686,6 +720,8 @@ appointmentForm.addEventListener('submit', event => {
       end: appointmentFields.end.value,
       title: appointmentFields.title.value,
       summary: appointmentFields.summary.value,
+      session_type: appointmentFields.session_type.value,
+      mode: appointmentFields.mode.value,
       patient: {
         id: appointmentFields.client.value,
         newId: appointmentFields.clientId.value,
@@ -695,14 +731,31 @@ appointmentForm.addEventListener('submit', event => {
         pronouns: appointmentFields.pronouns.value,
         age: appointmentFields.age.value,
         concerns: appointmentFields.concerns.value,
+        source: appointmentFields.source.value,
+        archived: appointmentFields.archived.checked,
         photo: clientPhoto
       }
     };
+    if (editingProfile) {
+      const client = request.patient;
+      await api('clients','PUT',client);
+      const newId = client.newId.trim();
+      if (planClientId === client.id) planClientId = newId;
+      await reloadData();
+      appointmentDialog.close();
+      clients.show(newId);
+      notify('Client profile saved.');
+      return;
+    }
+    if (data.clientSettings.privacy !== 'on') {
+      request.terms = { currency: sessionCurrency, fee: parseFee(appointmentFields.fee.value.trim(),sessionCurrency) };
+    }
     const { id } = await api('appointments', 'POST', request);
     await reloadData();
     appointmentDialog.close();
     $('#search').value = '';
     selectDay(request.day);
+    if (view === 'clients') clients.show(byAppointment(id).patient_id);
     if (view === 'notes') await navigate('notes', id);
     notify('Appointment saved.');
   });
@@ -744,6 +797,46 @@ function applyPreferences(theme, accent) {
 }
 
 const settings = $('#settings-form');
+const currencyNames = new Intl.DisplayNames(['en'],{ type:'currency' });
+for (const select of $$('select[name=currency]')) {
+  for (const code of currencies) select.add(new Option(code+' · '+currencyNames.of(code),code));
+}
+function saveOptions(change) {
+  const operation = settingsQueue.then(async () => {
+    await api('client-settings','PUT',change);
+    Object.assign(data.clientSettings,change);
+  });
+  settingsQueue = operation.catch(()=>{});
+  return operation;
+}
+function showPrivacy() {
+  const hidden = data.clientSettings.privacy === 'on';
+  document.body.classList.toggle('private',hidden);
+  const button = $('#privacy');
+  button.innerHTML = svg(hidden?'hidden':'eye');
+  button.setAttribute('aria-pressed',String(hidden));
+  button.title = hidden ? 'Show contact and payment details' : 'Hide contact and payment details';
+  settings.elements.privacy.checked = hidden;
+  if (hidden) $('#client-search').value = '';
+  if (view === 'clients') clients.show();
+}
+async function togglePrivacy(hidden) {
+  $('#privacy').disabled = settings.elements.privacy.disabled = true;
+  try { await saveOptions({privacy:hidden?'on':'off'}); }
+  catch(error) { notify(error.message); }
+  finally {
+    showPrivacy();
+    $('#privacy').disabled = settings.elements.privacy.disabled = false;
+  }
+}
+$('#privacy').onclick = () => togglePrivacy(data.clientSettings.privacy !== 'on');
+settings.onsubmit = e=>e.preventDefault();
+settings.elements.defaultFee.addEventListener('keydown',event=>{
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    event.target.blur();
+  }
+});
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
 function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on' }) {
   settings.elements.theme.value = theme;
@@ -752,7 +845,24 @@ function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendar
   applyPreferences(theme, accent);
 }
 
-settings.addEventListener('change', () => {
+settings.addEventListener('change', async event => {
+  if (event.target.name === 'privacy') return togglePrivacy(event.target.checked);
+  if (['currency','defaultFee'].includes(event.target.name)) {
+    const currency = settings.elements.currency.value;
+    const status = $('#settings-status');
+    try {
+      const fee = parseFee(settings.elements.defaultFee.value.trim(),currency);
+      status.textContent = 'Saving…';
+      await saveOptions({currency,fee});
+      status.textContent = 'Defaults saved for new appointments.';
+    } catch(error) {
+      settings.elements.currency.value = data.clientSettings.currency;
+      settings.elements.defaultFee.value = amount(data.clientSettings.fee,data.clientSettings.currency);
+      status.textContent = error.message;
+      notify(error.message);
+    }
+    return;
+  }
   const theme = settings.elements.theme.value;
   const accent = settings.elements.accent.value;
   const calendarTasks = settings.elements.calendarTasks.checked ? 'on' : 'off';
@@ -969,6 +1079,9 @@ function showLockScreen() {
 
 async function openWorkspace() {
   await reloadData();
+  settings.elements.currency.value = data.clientSettings.currency;
+  settings.elements.defaultFee.value = amount(data.clientSettings.fee,data.clientSettings.currency);
+  showPrivacy();
   loadAppearance(data.preferences);
   renderSecuritySettings();
   let resume;
@@ -981,7 +1094,8 @@ async function openWorkspace() {
   $('.app-header').hidden = false;
   $('.workspace').hidden = false;
   if (resume?.day) selectDay(resume.day);
-  await navigate(resume?.view ?? 'calendar', resume?.id, resume?.planClientId);
+  if (resume?.id || resume?.planClientId) await navigate('notes', resume.id, resume.planClientId);
+  if (resume?.view !== 'notes' || !resume?.id && !resume?.planClientId) await navigate(resume?.view ?? 'calendar');
   workspaceOpen = true;
   lastActivity = security.activeAt;
   lastPulse = lastActivity;
