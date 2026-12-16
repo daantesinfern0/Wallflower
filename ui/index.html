@@ -7,15 +7,21 @@
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="payments.css">
+  <link rel="stylesheet" href="notifications.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
   <header class="app-header" hidden>
     <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
-    <div class="workspace-status"><button class="icon-button" id="privacy" aria-label="Hide contact and payment details" aria-pressed="false" title="Hide contact and payment details" data-icon="eye"></button><span class="local"><span></span> Local workspace</span></div>
+    <div class="workspace-status">
+      <button id="quick-alerts" class="icon-button alert-bell" title="Quick notifications" aria-label="Quick notifications" popovertarget="alert-drawer" aria-expanded="false"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
+      <button class="icon-button" id="privacy" aria-label="Hide contact and payment details" aria-pressed="false" title="Hide contact and payment details" data-icon="eye"></button>
+      <span class="local"><span></span> Local workspace</span>
+    </div>
   </header>
   <div class="workspace" hidden>
     <nav class="rail" aria-label="Main navigation">
+      <button data-view="notifications" title="Notifications" aria-label="Notifications" class="alert-bell"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
       <button data-view="tasks" title="To-do lists" aria-label="To-do lists" data-icon="tasks"></button>
       <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
       <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
@@ -23,6 +29,7 @@
       <button data-view="payments" title="Payments" aria-label="Payments" data-icon="payments"></button>
       <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
     </nav>
+    <main id="notifications" class="view panel alert-panel" aria-label="Notifications" hidden></main>
     <main id="tasks" class="view task-lists" aria-label="To-do lists" hidden>
       <section class="panel task-panel" data-period="daily" aria-labelledby="daily-heading"></section>
       <section class="panel task-panel" data-period="weekly" aria-labelledby="weekly-heading"></section>
@@ -47,7 +54,9 @@
         <button type="button" class="task-grip" draggable="true" title="Drag to reorder or use the up and down arrow keys" aria-keyshortcuts="ArrowUp ArrowDown"></button>
         <input type="checkbox">
         <textarea rows="1" maxlength="500" autocomplete="off"></textarea>
+        <button class="icon-button task-deadline" title="Set deadline" aria-label="Set deadline"></button>
         <button class="icon-button task-remove" title="Remove task" aria-label="Remove task"></button>
+        <button class="deadline-label" hidden></button>
       </li>
     </template>
     <main id="calendar" class="view split">
@@ -204,6 +213,7 @@
             <label class="calendar-option"><input name="privacy" type="checkbox">Hide contact details, fees and payments</label>
             <p class="muted">Use the eye in the top bar to switch this on or off. Notes and exported documents stay unchanged.</p>
           </fieldset>
+          <fieldset id="reminder-settings"><legend>Notifications</legend></fieldset>
           <p id="settings-status" class="muted" role="status"></p>
         </form>
         <section class="security-settings"><h2>Backup and restore</h2><div class="security-actions"><button class="quiet" data-transfer="backup">Create encrypted backup</button><button class="quiet" data-transfer="restore">Restore backup</button></div></section>
@@ -220,6 +230,21 @@
       </section>
     </main>
   </div>
+  <aside id="alert-drawer" class="panel alert-panel" aria-label="Quick notifications" popover></aside>
+  <dialog id="deadline-dialog">
+    <form id="deadline-form">
+      <header class="dialog-heading"><h2>Task deadline</h2></header>
+      <div class="dialog-body">
+        <label>Date and time<input type="datetime-local" name="deadline" min="0001-01-01T00:00" max="9999-12-31T23:59" required></label>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button id="clear-deadline" class="danger" type="button">Clear deadline</button>
+        <button type="button" class="quiet" data-close-dialog>Cancel</button>
+        <button type="submit" class="primary">Save deadline</button>
+      </footer>
+    </form>
+  </dialog>
   <main id="lock-screen" class="lock-screen" hidden>
     <section class="panel lock-panel">
       <span class="brand-icon" data-icon="flower"></span>
@@ -306,12 +331,33 @@
           <label>Start<input type="time" name="start" required></label>
           <label>End<input type="time" name="end" required></label>
         </div>
+        <p id="overlap-warning" class="amount-due" role="status" hidden></p>
         <label>Appointment note<textarea name="summary" maxlength="600" rows="2"></textarea></label>
         <label class="sensitive"><span id="session-fee-label">Session fee</span><input name="fee" inputmode="decimal" maxlength="14" autocomplete="off" placeholder="No fee set"></label>
         </fieldset>
         <p class="form-error" role="alert" hidden></p>
       </div>
-      <footer class="dialog-footer"><button type="button" id="delete-appointment" class="danger" hidden>Remove appointment</button><button type="button" class="quiet" data-close-dialog>Cancel</button><button type="submit" class="primary">Save appointment</button></footer>
+      <footer class="dialog-footer">
+        <button type="button" id="delete-profile" class="danger" hidden>Delete Profile</button>
+        <button type="button" id="delete-appointment" class="danger" hidden>Remove appointment</button>
+        <button type="button" class="quiet" data-close-dialog>Cancel</button>
+        <button type="submit" class="primary">Save appointment</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="delete-profile-dialog" aria-labelledby="delete-profile-title" aria-describedby="delete-profile-target delete-profile-warning">
+    <form id="delete-profile-form">
+      <header class="dialog-heading"><h2 id="delete-profile-title">Delete this profile?</h2></header>
+      <div class="dialog-body">
+        <strong id="delete-profile-target"></strong>
+        <p id="delete-profile-warning">This permanently deletes the profile, photo, treatment plan, all appointments, session notes and payment records from this workspace. Payment summaries will exclude this client.</p>
+        <p class="muted">This can’t be undone. Existing backups and exported files stay unchanged.</p>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" class="quiet" data-close-dialog autofocus>Keep profile</button>
+        <button type="submit" class="danger solid">Delete permanently</button>
+      </footer>
     </form>
   </dialog>
   <dialog id="remove-dialog">

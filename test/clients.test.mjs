@@ -94,6 +94,54 @@ test('renaming a client and ID preserves all notes, plans, sessions and billing 
   assert.equal(db.snapshot().patients.find(c=>c.id==='EX-3').archived,'');
 });
 
+test('deleting an archived client removes all linked records and leaves unrelated data intact', t=>{
+  const db=workspace(t);
+  const keep=db.saveAppointment(appointment('2026-01-02',{...client,newId:'EX-2'}));
+  db.savePlan('EX-2','<p>Other plan</p>');
+  db.saveNote(keep,'<p>Other note</p>','Other note');
+  db.saveBill(keep,{currency:'INR',fee:60000,payments:[payment]});
+  db.addTask('daily','2026-01-01','Example task');
+  db.saveClientSettings({currency:'INR',fee:75000,layout:'cards'});
+  const expected=db.backup();
+  const first=db.saveAppointment(appointment('2026-01-01',client));
+  const removed=db.saveAppointment(appointment('2026-01-03'));
+  db.saveAppointment(appointment('2030-01-01'));
+  for (const id of [first,removed]) {
+    db.saveNote(id,'<p>Example</p>','Example');
+    db.saveBill(id,{currency:'INR',fee:50000,payments:[payment]});
+  }
+  db.cancelAppointment(removed);
+  db.savePlan('EX-1','<p>Example plan</p>');
+  db.saveClient({...existing,archived:true});
+  const target=db.snapshot().patients.find(c=>c.id==='EX-1');
+  const before=db.backup();
+  assert.throws(()=>db.deleteClient(target.id,'stale'),/changed/);
+  assert.deepEqual(db.backup(),before);
+  db.deleteClient(target.id,target.updated);
+  assert.deepEqual(db.backup(),expected);
+  assert.equal(db.getClientProfile(target.id),undefined);
+  assert.equal(db.getPlan(target.id),null);
+  assert.equal(db.getNote(removed),null);
+  assert.throws(()=>db.exportNotes(first,true));
+  assert.deepEqual(db.paymentData().appointments.map(s=>s.id),[keep]);
+  const restored=workspace(t);
+  restored.restore(db.backup());
+  assert.deepEqual(restored.snapshot(),db.snapshot());
+});
+
+test('a standalone profile and plan can be deleted without any appointments', t=>{
+  const db=workspace(t);
+  const id=db.createClient(client);
+  db.savePlan(id,'<p>Example</p>');
+  const {updated}=db.snapshot().patients[0];
+  assert.throws(()=>db.deleteClient('unknown',updated));
+  db.deleteClient(id,updated);
+  assert.throws(()=>db.deleteClient(id,updated));
+  assert.deepEqual(db.snapshot().patients,[]);
+  db.createClient(client);
+  assert.equal(db.getPlan(id),null);
+});
+
 test('new defaults never reprice a future booking or convert historical payments', t=>{
   const db=workspace(t);
   assert.deepEqual(db.snapshot().clientSettings,{currency:'INR',fee:null});

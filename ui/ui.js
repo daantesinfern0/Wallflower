@@ -3,11 +3,15 @@ import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
 import { createPayments } from './payments.js';
+import { createNotifications } from './notifications.js';
 import { localDay } from './payment-report.js';
 import { defaultFont, fontPairs, isFont } from './fonts.js';
-import { amount, parseFee, currencies } from './money.js';
+import { amount, parseFee, currencies, money } from './money.js';
 
 const icons = {
+  bell: '<path d="M4 17h16c-3-3-2-5-2-8a6 6 0 0 0-12 0c0 3 1 5-2 8M10 20q2 3 4 0"/>',
+  unread: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   payments: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
   chart: '<path d="M4 4v16h17M9 15V9m5 6V4m5 11v-4"/>',
   clients: '<circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/>',
@@ -56,6 +60,7 @@ const appointmentDialog = $('#appointment-dialog');
 const appointmentForm = $('#appointment-form');
 const appointmentFields = appointmentForm.elements;
 const removeDialog = $('#remove-dialog');
+const deleteProfileDialog = $('#delete-profile-dialog');
 const sessionDialog = $('#session-dialog');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const today = localDay();
@@ -77,6 +82,7 @@ const previousPlanTemplate = [
 ].map(([heading, prompt]) => '<h3>' + heading + '</h3><p>' + prompt + '</p>').join('');
 let editingId;
 let editingProfile;
+let deletionTarget;
 let sessionCurrency;
 let clientPhoto = '';
 let photoRead = Promise.resolve();
@@ -98,10 +104,52 @@ let lastPulse;
 let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
-const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor }));
+const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }));
 const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
+const notifications = createNotifications({ $, svg, escape, api, money, getData:()=>data, notify,
+  open:openReminder, isOpen:()=>workspaceOpen && !locking, isPrivate:()=>data.clientSettings.privacy==='on' });
+
+async function openReminder(item) {
+  const s=byAppointment(item.appointment);
+  if (item.kind==='inbox') return navigate('notifications');
+  if (item.kind==='settings' || item.kind==='backup') {
+    await navigate('settings');
+    if (view!=='settings') return;
+    if (item.kind==='backup') $('[data-transfer="backup"]').click();
+    else $('#reminder-settings').scrollIntoView({block:'start'});
+  } else if (item.task) {
+    await navigate('tasks');
+    if (view==='tasks') await taskPanels.find(p=>p.period===item.period).reveal(item);
+  } else if (!s || s.cancelled) {
+    notifications.changed();
+  } else if (item.kind==='overlap') {
+    await navigate('calendar');
+    if (view==='calendar') { $('#search').value=''; selectDay(s.day); }
+  } else if (['partial','unpaid','fee'].includes(item.kind)) {
+    if (data.clientSettings.privacy==='on') return;
+    await navigate('clients',s.patient_id);
+    if (view==='clients') clients.reviewBill(s.id);
+  } else if (item.kind==='plan') await navigate('notes',undefined,s.patient_id);
+  else await navigate('notes',s.id);
+}
+
+function editDeadline(task,onSave) {
+  const dialog=$('#deadline-dialog'), form=$('#deadline-form'), clear=$('#clear-deadline');
+  const input=form.elements.deadline;
+  showFormError(form);
+  input.value=task.deadline || '';
+  clear.hidden=!task.deadline;
+  const save=value=>submitDialog(form,async()=>{
+    const result=await api('tasks/'+task.id+'/deadline','PUT',{deadline:value});
+    onSave(result.deadline);
+    dialog.close();
+  });
+  form.onsubmit=event=>{event.preventDefault();save(input.value);};
+  clear.onclick=()=>save(null);
+  dialog.showModal();
+}
 
 async function api(route, method = 'GET', body) {
   const response = await fetch('api/' + route, {
@@ -113,6 +161,7 @@ async function api(route, method = 'GET', body) {
   const result = await response.json();
   if (response.status === 401 && workspaceOpen) reloadLocked();
   if (!response.ok) throw new Error(result.error);
+  if (method!=='GET' && /^(tasks|clients|client-settings|appointments|notes|treatment-plan|billing)\b/.test(route)) notifications.changed();
   return result;
 }
 
@@ -400,7 +449,7 @@ monthGrid.addEventListener('drop', async event => {
     await api('appointments/' + id, 'PATCH', { day });
     await reloadData();
     selectDay(day);
-    notify('Appointment moved to ' + displayDate(day) + '.');
+    notify('Appointment moved to ' + displayDate(day) + '.' + (hasOverlap(day,session.start,session.end,id)?' This time overlaps another appointment.':''));
   } catch (error) {
     notify(error.message);
   } finally {
@@ -456,6 +505,7 @@ function updateView(next, clientId) {
   else clients.hide();
   if (next === 'payments') payments.show();
   else payments.hide();
+  notifications.view();
 }
 
 let taskMidnight;
@@ -477,6 +527,7 @@ async function navigate(next, id, requestedPlan) {
   changingView = true;
   try {
     if (view === 'clients') await clients.flush();
+    if (view === 'settings') await notifications.flush();
     await settingsQueue;
     const targetClient = next === 'clients' ? id : undefined;
     if (next === 'clients') id = undefined;
@@ -620,6 +671,18 @@ function populateClient() {
   $('#remove-photo').hidden = !clientPhoto;
 }
 
+function hasOverlap(day,start,end,id) {
+  return notifications.overlaps() && start && end && start<end && data.appointments.some(s=>
+    !s.cancelled && s.id!==id && s.day===day && s.start<end && s.end>start);
+}
+function warnOverlap() {
+  const {day,start,end}=appointmentFields;
+  const warning=$('#overlap-warning');
+  warning.hidden=editingProfile || !hasOverlap(day.value,start.value,end.value,editingId);
+  warning.textContent=warning.hidden?'':'This time overlaps another appointment. You can still save it.';
+}
+for (const field of ['day','start','end']) appointmentFields[field].addEventListener('input',warnOverlap);
+
 function openAppointment(session, clientId, profileOnly = false) {
   appointmentForm.reset();
   showFormError(appointmentForm);
@@ -649,6 +712,8 @@ function openAppointment(session, clientId, profileOnly = false) {
   const profileAction = clientId ? 'Save profile' : 'Create profile';
   appointmentForm.querySelector('[type=submit]').textContent = profileOnly ? profileAction : 'Save appointment';
   $('#delete-appointment').hidden = !session;
+  $('#delete-profile').hidden = !profileOnly || !clientId;
+  warnOverlap();
   appointmentDialog.showModal();
 }
 
@@ -691,6 +756,7 @@ $('#remove-photo').addEventListener('click', () => {
 
 async function reloadData() {
   data = await api('state');
+  if (workspaceOpen) notifications.changed();
   if (view === 'payments') payments.show();
   currentSession = currentSession && byAppointment(currentSession.id);
   if (planClientId) $('#note-date').textContent = byClient(planClientId)?.name ?? '';
@@ -768,6 +834,55 @@ appointmentForm.addEventListener('submit', event => {
   });
 });
 
+$('#delete-profile').addEventListener('click', () => {
+  if (!editingProfile) return;
+  const client = byClient(appointmentFields.client.value);
+  if (!client) return;
+  deletionTarget = { id:client.id, updated:client.updated };
+  $('#delete-profile-target').textContent = client.name + ' · ID ' + client.id;
+  showFormError($('#delete-profile-form'));
+  deleteProfileDialog.showModal();
+});
+deleteProfileDialog.addEventListener('close', () => {
+  deletionTarget = undefined;
+  $('#delete-profile-target').textContent = '';
+});
+
+function forgetClient(id) {
+  data.patients = data.patients.filter(c => c.id !== id);
+  data.appointments = data.appointments.filter(s => s.patient_id !== id);
+  if (planClientId === id || currentSession?.patient_id === id) {
+    clearTimeout(noteTimer);
+    planClientId = currentSession = undefined;
+    noteRevision = savedRevision = 0;
+    noteEditor.setContent('');
+    $('#note-body').hidden = true;
+    $('#note-empty').hidden = false;
+    for (const el of $$('#note-title, #note-date, #note-status')) el.textContent = '';
+  }
+  appointmentForm.reset();
+  appointmentFields.client.replaceChildren();
+  populateClient();
+  $('#unwritten-sessions').replaceChildren();
+  $('#search-results').replaceChildren();
+  $('#search').value = $('#client-search').value = '';
+  renderHistory();
+  renderCalendar();
+  clients.show();
+}
+
+$('#delete-profile-form').addEventListener('submit', event => {
+  event.preventDefault();
+  submitDialog(event.currentTarget, async () => {
+    const target = deletionTarget;
+    await api('clients','DELETE',target);
+    deleteProfileDialog.close();
+    appointmentDialog.close();
+    forgetClient(target.id);
+    notify('Client profile and linked records deleted.');
+  });
+});
+
 $('#delete-appointment').addEventListener('click', () => {
   showFormError($('#remove-form'));
   removeDialog.showModal();
@@ -841,6 +956,8 @@ async function togglePrivacy(hidden) {
   catch(error) { notify(error.message); }
   finally {
     showPrivacy();
+    notifications.render();
+    notifications.changed();
     $('#privacy').disabled = settings.elements.privacy.disabled = false;
   }
 }
@@ -972,6 +1089,7 @@ transferForm.addEventListener('submit', event => {
     link.download = decodeURIComponent(response.headers.get('Content-Disposition').split("UTF-8''")[1]);
     link.href = URL.createObjectURL(await response.blob());
     link.click();
+    if (transferMode==='backup') notifications.changed();
     setTimeout(() => URL.revokeObjectURL(link.href),60000);
     transferDialog.close();
     notify('Download started.');
@@ -1026,6 +1144,7 @@ passwordForm.addEventListener('submit', event => {
 });
 
 function hideWorkspace() {
+  notifications.stop();
   $('.workspace').hidden = true;
   $('.app-header').hidden = true;
   $('#notice').hidden = true;
@@ -1053,6 +1172,7 @@ async function lockWorkspace(flush = false) {
   hideWorkspace();
   try {
     await settingsQueue;
+    await notifications.flush();
     await api('lock', 'POST');
   } finally {
     reloadLocked();
@@ -1123,6 +1243,7 @@ async function openWorkspace() {
   if (resume?.id || resume?.planClientId) await navigate('notes', resume.id, resume.planClientId);
   if (resume?.view !== 'notes' || !resume?.id && !resume?.planClientId) await navigate(resume?.view ?? 'calendar');
   workspaceOpen = true;
+  notifications.start();
   lastActivity = security.activeAt;
   lastPulse = lastActivity;
   checkIdle();

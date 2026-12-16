@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { billingVault } from './billing.mjs';
+import { deadlineValue, reminderStore } from './reminders.mjs';
 import { isFont } from './ui/fonts.js';
 import { validateBill, validateFee } from './ui/money.js';
 
@@ -94,6 +95,7 @@ export function openStore(filename) {
       }
     }
     const taskColumns = db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name);
+    if (!taskColumns.includes('deadline')) db.exec('ALTER TABLE tasks ADD COLUMN deadline TEXT');
     if (!taskColumns.includes('position')) {
       db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
     }
@@ -138,6 +140,7 @@ export function openStore(filename) {
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font')");
+  const reminders=reminderStore(db,bills);
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
@@ -172,6 +175,7 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    reminders,
     paymentData() {
       const settings = clientSettings();
       if (settings.privacy === 'on') throw new Error('Turn off privacy mode to export a statement.');
@@ -186,6 +190,15 @@ export function openStore(filename) {
     createClient(client) {
       addPatient.run(client.newId, ...clientValues(client));
       return client.newId;
+    },
+    deleteClient(id, updated) {
+      transaction(() => {
+        db.prepare('DELETE FROM notes WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id=?)').run(id);
+        db.prepare('DELETE FROM appointments WHERE patient_id=?').run(id);
+        if (!db.prepare('DELETE FROM patients WHERE id=? AND updated=?').run(id,updated).changes) {
+          throw new Error('This profile has changed or no longer exists. Reopen the workspace and try again.');
+        }
+      });
     },
     saveClient(client) {
       transaction(() => {
@@ -222,7 +235,7 @@ export function openStore(filename) {
     listTasks(period, day) {
       checkTaskList(period, day);
       return db.prepare(`
-        SELECT id, text, done, ${expiresAt} AS expiresAt FROM tasks
+        SELECT id, text, done, deadline, ${expiresAt} AS expiresAt FROM tasks
         WHERE period=? AND day=? AND ${visibleTask} ORDER BY position, id
       `).all(period, day, Date.now());
     },
@@ -259,9 +272,10 @@ export function openStore(filename) {
           if (!Number.isSafeInteger(incomingId)) throw new Error('Invalid task.');
           incoming = db.prepare(`
             UPDATE tasks SET period=?, day=? WHERE id=? AND period<>? AND ${visibleTask}
-            RETURNING id, text, done, ${expiresAt} AS expiresAt
+            RETURNING id, text, done, deadline, ${expiresAt} AS expiresAt
           `).get(period, day, incomingId, period, now);
           if (!incoming) throw new Error('This task has already moved or been removed.');
+          if (!incoming.deadline) delete incoming.deadline;
         }
         const rows = db.prepare(`SELECT id FROM tasks WHERE period=? AND day=? AND ${visibleTask}`).all(period, day, now);
         const remaining = new Set(rows.map(row => row.id));
@@ -294,6 +308,11 @@ export function openStore(filename) {
       if (!result) throw new Error('This task is no longer available.');
       return result;
     },
+    setDeadline(id,deadline) {
+      const value=deadlineValue(deadline);
+      if (!db.prepare('UPDATE tasks SET deadline=? WHERE id=?').run(value,id).changes) throw new Error('This task is no longer available.');
+      return {deadline:value};
+    },
     removeTask(id) {
       db.prepare('DELETE FROM tasks WHERE id=?').run(id);
     },
@@ -319,7 +338,7 @@ export function openStore(filename) {
     },
     backup() {
       return transaction(() => ({
-        billing: bills(), clientSettings: clientSettings(),
+        billing: bills(), clientSettings: clientSettings(), reminders: reminders.backup(),
         patients: db.prepare('SELECT * FROM patients').all(),
         treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
         tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
@@ -348,7 +367,7 @@ export function openStore(filename) {
         db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
         if (data.tasks !== undefined) {
           if (!Array.isArray(data.tasks)) invalid();
-          const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position,completed_on,completed_at) VALUES (?,?,?,?,?,?,?,?)');
+          const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position,completed_on,completed_at,deadline) VALUES (?,?,?,?,?,?,?,?,?)');
           for (const task of data.tasks) {
             if (!Number.isSafeInteger(task?.id) || task.id < 1 || ![0, 1].includes(task.done)) invalid();
             const position = task.position === undefined ? 0 : task.position;
@@ -361,7 +380,7 @@ export function openStore(filename) {
             if (task.completed_at != null && (!task.completed_on || !Number.isSafeInteger(task.completed_at) ||
                 !Number.isFinite(+new Date(task.completed_at)))) invalid();
             insertTask.run(task.id, task.period, task.day, taskText(task.text), task.done, position,
-              task.completed_on ?? null, task.completed_at ?? null);
+              task.completed_on ?? null, task.completed_at ?? null, deadlineValue(task.deadline));
           }
         }
         for (const [table, cols] of Object.entries(schema)) {
@@ -380,6 +399,7 @@ export function openStore(filename) {
           }
         }
         for (const [k,v] of Object.entries(preferences)) putPreference.run(k,v);
+        reminders.restore(data.reminders);
         if (data.clientSettings !== undefined) saveSettings(data.clientSettings);
         if (data.billing !== undefined) {
           if (!Array.isArray(data.billing)) invalid();
