@@ -130,7 +130,7 @@ test('backups preserve calendar preferences and never invent unknown completion 
   assert.deepEqual(restored.completedTasks(day), []);
 });
 
-test('both lists hide tasks at exactly 18 elapsed hours and keep the calendar history', t => {
+test('daily tasks expire after 12 hours and weekly after 18, retaining calendar history', t => {
   t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 23, 30) });
   const db = workspace(t);
   const day = '2026-01-05';
@@ -138,12 +138,16 @@ test('both lists hide tasks at exactly 18 elapsed hours and keep the calendar hi
   const b = db.addTask('weekly', day, 'B').id;
   db.updateTask(a, 'A', true);
   db.updateTask(b, 'B', true);
-  t.mock.timers.tick(18 * 3600000 - 1);
+  t.mock.timers.tick(12 * 3600000 - 1);
   db.updateTask(a, 'Edited', true);
   assert.deepEqual(ids(db, 'daily', day), [a]);
   assert.deepEqual(ids(db, 'weekly', day), [b]);
   t.mock.timers.tick(1);
   assert.deepEqual(ids(db, 'daily', day), []);
+  assert.deepEqual(ids(db, 'weekly', day), [b]);
+  t.mock.timers.tick(6 * 3600000 - 1);
+  assert.deepEqual(ids(db, 'weekly', day), [b]);
+  t.mock.timers.tick(1);
   assert.deepEqual(ids(db, 'weekly', day), []);
   const c = db.addTask('weekly', day, 'C').id;
   db.reorderTasks('weekly', day, [c]);
@@ -151,7 +155,7 @@ test('both lists hide tasks at exactly 18 elapsed hours and keep the calendar hi
   assert.deepEqual(db.completedTasks(day).map(row => [row.day, row.text]), [[day, 'Edited'], [day, 'B']]);
 });
 
-test('rechecking resets the deadline while moving and restoring keep it', async t => {
+test('rechecking resets completion time and a move uses the destination list cutoff', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 9) });
   const db = workspace(t);
   const day = '2026-01-05';
@@ -161,8 +165,10 @@ test('rechecking resets the deadline while moving and restoring keep it', async 
   assert.equal(db.updateTask(id, 'A', false).expiresAt, null);
   t.mock.timers.tick(18 * 3600000);
   assert.deepEqual(ids(db, 'daily', day), [id]);
-  const { expiresAt } = db.updateTask(id, 'A', true);
+  const completed = Date.now();
+  assert.equal(db.updateTask(id, 'A', true).expiresAt, completed + 12 * 3600000);
   t.mock.timers.tick(3600000);
+  const expiresAt = completed + 18 * 3600000;
   assert.equal(db.reorderTasks('weekly', day, [id], id).expiresAt, expiresAt);
   const passphrase = randomUUID();
   const restored = workspace(t);
@@ -173,17 +179,39 @@ test('rechecking resets the deadline while moving and restoring keep it', async 
   assert.equal(restored.completedTasks(day)[0].day, '2026-01-06');
 });
 
-test('date-only backups allow 18 hours after the end of the known completion day', t => {
-  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 6, 17, 59, 59, 999) });
+test('moving a completed weekly task after 12 hours keeps it on the calendar and allows reopening', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 8) });
+  const db = workspace(t);
+  const day = '2026-01-05';
+  const id = db.addTask('weekly', day, 'Example').id;
+  db.updateTask(id, 'Example', true);
+  t.mock.timers.tick(13 * 3600000);
+  assert.deepEqual(ids(db, 'weekly', day), [id]);
+  const moved = db.reorderTasks('daily', day, [id], id);
+  assert.equal(moved.expiresAt, Date.now() - 3600000);
+  assert.deepEqual(ids(db, 'weekly', day), []);
+  assert.deepEqual(ids(db, 'daily', day), []);
+  assert.equal(db.completedTasks(day)[0].period, 'daily');
+  db.reopenTask(id, day);
+  assert.deepEqual(ids(db, 'daily', day), [id]);
+});
+
+test('date-only backups use each list cutoff after the known completion day', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 6, 11, 59, 59, 999) });
   const db = workspace(t);
   const day = '2026-01-05';
   const backup = db.backup();
   backup.tasks.push({ id: 1, day, period: 'weekly', done: 1, text: 'A', completed_on: day });
+  backup.tasks.push({ id: 2, day, period: 'daily', done: 1, text: 'B', completed_on: day });
   db.restore(backup);
+  assert.deepEqual(ids(db, 'daily', day), [2]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(ids(db, 'daily', day), []);
+  t.mock.timers.tick(6 * 3600000 - 1);
   assert.deepEqual(ids(db, 'weekly', day), [1]);
   t.mock.timers.tick(1);
   assert.deepEqual(ids(db, 'weekly', day), []);
-  assert.equal(db.completedTasks(day)[0].text, 'A');
+  assert.deepEqual(db.completedTasks(day).map(row=>row.text).sort(), ['A', 'B']);
 });
 
 test('reopening expired calendar entries returns each task to its own current list once', t => {

@@ -1,8 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { billingVault } from './billing.mjs';
+import { isFont } from './ui/fonts.js';
 import { validateBill, validateFee } from './ui/money.js';
 
-const taskLifetimeMs = 18 * 60 * 60 * 1000;
+const retiredFonts = new Map([['georgia', 'fraunces'], ['bahnschrift', 'candara']]);
+
+const taskLifetimeMs = "(CASE period WHEN 'daily' THEN 12 ELSE 18 END * 3600000)";
 // Count from local midnight after a date-only completion. Undated tasks stay visible.
 const expiresAt = `(COALESCE(completed_at, unixepoch(completed_on, '+1 day', 'utc') * 1000) + ${taskLifetimeMs})`;
 const visibleTask = `(completed_on IS NULL OR ${expiresAt} > ?)`;
@@ -76,6 +79,8 @@ export function openStore(filename) {
   `);
   db.exec('BEGIN IMMEDIATE');
   try {
+    const migrateFont = db.prepare("UPDATE preferences SET value=? WHERE key='font' AND value=?");
+    for (const [previous, replacement] of retiredFonts) migrateFont.run(replacement, previous);
     const columns = db.prepare('PRAGMA table_info(patients)').all();
     for (const name of ['pronouns', 'age', 'concerns', 'source', 'updated', 'archived']) {
       if (!columns.some(column => column.name === name)) {
@@ -128,7 +133,7 @@ export function openStore(filename) {
     return db.prepare('SELECT * FROM billing').all().map(({ appointment_id, sealed }) =>
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
-  const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks')");
+  const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font')");
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
@@ -165,6 +170,10 @@ export function openStore(filename) {
     getAppearance,
     saveClientSettings(settings) {
       transaction(() => saveSettings(settings));
+    },
+    createClient(client) {
+      addPatient.run(client.newId, ...clientValues(client));
+      return client.newId;
     },
     saveClient(client) {
       transaction(() => {
@@ -244,6 +253,8 @@ export function openStore(filename) {
         }
         const rows = db.prepare(`SELECT id FROM tasks WHERE period=? AND day=? AND ${visibleTask}`).all(period, day, now);
         const remaining = new Set(rows.map(row => row.id));
+        // A weekly task may already be past the daily cutoff when dropped.
+        if (incoming) remaining.add(incoming.id);
         if (!Array.isArray(ids) || ids.length !== remaining.size || !ids.every(id => remaining.delete(id))) {
           throw new Error('The task list changed. Reopen it and try again.');
         }
@@ -313,9 +324,12 @@ export function openStore(filename) {
         treatment_plans: ['client_id','html','updated']
       };
       if (!data?.preferences || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) invalid();
-      for (const [k,v] of Object.entries(data.preferences)) {
+      const preferences = { ...data.preferences };
+      if (retiredFonts.has(preferences.font)) preferences.font = retiredFonts.get(preferences.font);
+      for (const [k,v] of Object.entries(preferences)) {
         if (!(k === 'theme' && ['dark','light','system'].includes(v) ||
               k === 'accent' && ['lavender','sage','slate','clay'].includes(v) ||
+              k === 'font' && isFont(v) ||
               k === 'calendarTasks' && ['on', 'off'].includes(v))) invalid();
       }
       transaction(() => {
@@ -353,7 +367,7 @@ export function openStore(filename) {
             insert.run(...cols.map(c=>row[c]));
           }
         }
-        for (const [k,v] of Object.entries(data.preferences)) putPreference.run(k,v);
+        for (const [k,v] of Object.entries(preferences)) putPreference.run(k,v);
         if (data.clientSettings !== undefined) saveSettings(data.clientSettings);
         if (data.billing !== undefined) {
           if (!Array.isArray(data.billing)) invalid();
@@ -441,10 +455,12 @@ export function openStore(filename) {
       saveNote.run(id, html, preview, updated);
       return { updated };
     },
-    savePreferences(theme, accent, calendarTasks) {
+    savePreferences(theme, accent, calendarTasks, font) {
+      if (font !== undefined && !isFont(font)) throw new Error('Choose a supported font pairing.');
       transaction(() => {
         putPreference.run('theme', theme);
         putPreference.run('accent', accent);
+        if (font !== undefined) putPreference.run('font', font);
         if (calendarTasks !== undefined) putPreference.run('calendarTasks', calendarTasks);
       });
     },

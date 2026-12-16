@@ -25,6 +25,27 @@ const appointment = (day,patient=existing) => ({
 const at = (db,time) => clientRecords(db.snapshot(),new Date(time))[0];
 const payment = {amount:40000,day:'2026-01-01',method:'Cash'};
 
+test('a standalone profile can have a plan before its first booking and survives restore', t=>{
+  const db=workspace(t);
+  const id=db.createClient(client);
+  assert.equal(id,client.newId);
+  assert.throws(()=>db.createClient({...client,name:'Duplicate'}));
+  const [record]=clientRecords(db.snapshot());
+  assert.equal(record.client.name,client.name);
+  assert.equal(record.count,0);
+  assert.equal(record.next,undefined);
+  assert.deepEqual(record.sessions,[]);
+  assert.deepEqual(db.backup().billing,[]);
+  db.savePlan(id,'<p>Example plan</p>');
+  const restored=workspace(t);
+  restored.restore(db.backup());
+  assert.equal(restored.snapshot().appointments.length,0);
+  restored.saveAppointment(appointment('2026-01-01'));
+  assert.equal(restored.snapshot().patients.length,1);
+  assert.equal(restored.snapshot().appointments[0].patient_id,id);
+  assert.equal(restored.getPlan(id).html,'<p>Example plan</p>');
+});
+
 test('client records follow appointment end time, rescheduling and removal without losing payments', t=>{
   const db = workspace(t);
   db.saveClientSettings({currency:'INR',fee:100000});

@@ -2,6 +2,7 @@ import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
+import { defaultFont, fontPairs, isFont } from './fonts.js';
 import { amount, parseFee, currencies } from './money.js';
 
 const icons = {
@@ -625,10 +626,10 @@ function openAppointment(session, clientId, profileOnly = false) {
   appointmentFields.client.value = session?.patient_id ?? clientId ?? '';
   $('#client-choice').hidden = Boolean(session) || profileOnly;
   $('#session-fields').hidden = $('#session-fields').disabled = profileOnly;
-  $('#client-archived').hidden = !profileOnly;
+  $('#client-archived').hidden = !profileOnly || !clientId;
   populateClient();
   if (profileOnly) appointmentFields.clientId.readOnly = false;
-  appointmentFields.clientId.required = profileOnly;
+  appointmentFields.clientId.required = profileOnly && Boolean(clientId);
   appointmentFields.session_type.value = session?.session_type ?? 'Individual';
   appointmentFields.mode.value = session?.mode ?? '';
   sessionCurrency = session?.bill?.currency ?? data.clientSettings.currency;
@@ -639,8 +640,10 @@ function openAppointment(session, clientId, profileOnly = false) {
   appointmentFields.start.value = session?.start ?? '09:00';
   appointmentFields.end.value = session?.end ?? '09:50';
   appointmentFields.summary.value = session?.summary ?? '';
-  $('#appointment-heading').textContent = profileOnly ? 'Edit client profile' : session ? 'Edit appointment' : 'New appointment';
-  appointmentForm.querySelector('[type=submit]').textContent = profileOnly ? 'Save profile' : 'Save appointment';
+  const profileTitle = clientId ? 'Edit client profile' : 'New client';
+  $('#appointment-heading').textContent = profileOnly ? profileTitle : session ? 'Edit appointment' : 'New appointment';
+  const profileAction = clientId ? 'Save profile' : 'Create profile';
+  appointmentForm.querySelector('[type=submit]').textContent = profileOnly ? profileAction : 'Save appointment';
   $('#delete-appointment').hidden = !session;
   appointmentDialog.showModal();
 }
@@ -738,13 +741,12 @@ appointmentForm.addEventListener('submit', event => {
     };
     if (editingProfile) {
       const client = request.patient;
-      await api('clients','PUT',client);
-      const newId = client.newId.trim();
-      if (planClientId === client.id) planClientId = newId;
+      const { id: newId } = await api('clients', client.id ? 'PUT' : 'POST', client);
+      if (client.id && planClientId === client.id) planClientId = newId;
       await reloadData();
       appointmentDialog.close();
       clients.show(newId);
-      notify('Client profile saved.');
+      notify(client.id ? 'Client profile saved.' : 'Client profile created.');
       return;
     }
     if (data.clientSettings.privacy !== 'on') {
@@ -779,10 +781,12 @@ $('#remove-form').addEventListener('submit', event => {
 
 $('#new-note').addEventListener('click', () => {
   const clientId = planClientId ?? currentSession.patient_id;
-  const sessions = data.appointments.filter(session => session.patient_id === clientId &&
-    !session.cancelled && !session.note_updated);
+  const scheduled = data.appointments.filter(session => session.patient_id === clientId && !session.cancelled);
+  const sessions = scheduled.filter(session => !session.note_updated);
+  const hint = scheduled.length ? 'Every scheduled session for this client already has a note.' :
+    'Schedule the first appointment for this client to start a session note.';
   $('#unwritten-sessions').innerHTML = sessions.length ? sessions.map(session => resultButton(session,
-    'data-unwritten="' + session.id + '"')).join('') : '<p class="muted">Every scheduled session for this client already has a note.</p>';
+    'data-unwritten="' + session.id + '"')).join('') : '<p class="muted">' + hint + '</p>';
   sessionDialog.showModal();
 });
 $('#schedule-session').addEventListener('click', async () => {
@@ -794,9 +798,13 @@ $('#schedule-session').addEventListener('click', async () => {
 function applyPreferences(theme, accent) {
   document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
   document.documentElement.dataset.accent = accent;
+  document.documentElement.dataset.font = settings.elements.font.value || defaultFont;
 }
 
 const settings = $('#settings-form');
+$('.font-options').innerHTML = fontPairs.map(({ id, heading, body }) =>
+  `<label data-font="${id}"><input type="radio" name="font" value="${id}">
+    <span><strong>${heading}</strong> <span class="muted">+</span> ${body}</span></label>`).join('');
 const currencyNames = new Intl.DisplayNames(['en'],{ type:'currency' });
 for (const select of $$('select[name=currency]')) {
   for (const code of currencies) select.add(new Option(code+' · '+currencyNames.of(code),code));
@@ -838,9 +846,10 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
   }
 });
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
-function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on' }) {
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font }) {
   settings.elements.theme.value = theme;
   settings.elements.accent.value = accent;
+  settings.elements.font.value = isFont(font) ? font : defaultFont;
   settings.elements.calendarTasks.checked = calendarTasks === 'on';
   applyPreferences(theme, accent);
 }
@@ -865,14 +874,18 @@ settings.addEventListener('change', async event => {
   }
   const theme = settings.elements.theme.value;
   const accent = settings.elements.accent.value;
+  const font = settings.elements.font.value;
   const calendarTasks = settings.elements.calendarTasks.checked ? 'on' : 'off';
   applyPreferences(theme, accent);
   $('#settings-status').textContent = 'Saving…';
   settingsQueue = settingsQueue.then(async () => {
     try {
-      await api('preferences', 'PUT', { theme, accent, calendarTasks });
+      const preferences = { theme, accent, calendarTasks, font };
+      await api('preferences', 'PUT', preferences);
+      data.preferences = preferences;
       $('#settings-status').textContent = 'Preferences saved on this computer.';
     } catch (error) {
+      loadAppearance(data.preferences);
       $('#settings-status').textContent = 'Could not save. ' + error.message;
     }
   });
@@ -1027,6 +1040,7 @@ async function lockWorkspace(flush = false) {
   }
   hideWorkspace();
   try {
+    await settingsQueue;
     await api('lock', 'POST');
   } finally {
     reloadLocked();
@@ -1165,6 +1179,7 @@ $('#today').addEventListener('click', () => {
   selectDay(localDay());
 });
 $('#new-appointment').addEventListener('click', () => openAppointment());
+$('#new-client').addEventListener('click', () => openAppointment(null, null, true));
 $('#search').addEventListener('input', renderSearch);
 $('#pinned-plan').addEventListener('click', () => navigate('notes', undefined, planClientId ?? currentSession.patient_id));
 
@@ -1172,6 +1187,12 @@ $('#pinned-plan').addEventListener('click', () => navigate('notes', undefined, p
 try {
   security = await api('security');
   loadAppearance(security.appearance);
+  const font = fontPairs.find(pair => pair.id === settings.elements.font.value);
+  await Promise.allSettled([
+    document.fonts.load(`600 26px "${font.heading}"`),
+    document.fonts.load(`400 14px "${font.body}"`),
+    document.fonts.load(`600 14px "${font.body}"`)
+  ]);
   if (location.hash === '#locked' && security.unlocked) {
     await api('lock', 'POST');
     security.unlocked = false;

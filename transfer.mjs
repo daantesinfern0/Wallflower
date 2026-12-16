@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fontStyles } from './typography.mjs';
+import { defaultFont } from './ui/fonts.js';
 
 const derive = promisify(scrypt);
 
@@ -63,7 +65,8 @@ function noteMarkup(html, structured = false) {
 
 const printStyles = `
   @page { size: A4; margin: 19mm; }
-  body { font: 11pt/1.55 "Segoe UI", sans-serif; color: #25232a; overflow-wrap: anywhere; margin: 0; }
+  body { font: 11pt/1.55 var(--body-font); color: #25232a; overflow-wrap: anywhere; margin: 0; }
+  h1, h2, h3, h4 { font-family: var(--heading-font); font-weight: 600; }
   header { border-bottom: 1px solid #aaa; padding-bottom: 12pt; }
   h1, h2, h3, h4, .date { break-after: avoid; }
   h1, h2, p { margin: 0 0 6pt; }
@@ -111,7 +114,7 @@ const planStyles = `
   }
 `;
 
-export function printTreatmentPlan(client, html, date) {
+export function printTreatmentPlan(client, html, date, font = defaultFont) {
   const fields = [
     ['Name', client.name], ['Client ID', client.id], ['Age', client.age],
     ['Pronouns', client.pronouns], ['Contact', client.contact],
@@ -121,28 +124,28 @@ export function printTreatmentPlan(client, html, date) {
     .map(([label, value]) => '<p><strong>' + label + '</strong> · ' + escape(value) + '</p>').join('');
   const header = '<header><span class="export-date">Exported ' + escape(date) +
     '</span><h1>Treatment Plan</h1>' + profile + '</header>';
-  return printDocument('Treatment Plan', header + noteMarkup(html, true), planStyles);
+  return printDocument('Treatment Plan', header + noteMarkup(html, true), font, planStyles);
 }
 
-export function printNotes(patient, sessions) {
+export function printNotes(patient, sessions, font = defaultFont) {
   const sections = sessions.map(s => '<section><h2>' + escape(s.title) + '</h2><p class="date">' +
     escape(s.day + ' · ' + s.start + '–' + s.end) + '</p>' + noteMarkup(s.html) + '</section>').join('');
   const header = '<header><h1>' + escape(patient.name) + '</h1><p>Client ID · ' + escape(patient.id) +
     '</p><p>' + escape(patient.contact) + '</p><p>' + escape(patient.details) + '</p>' +
     ['pronouns','age','concerns'].filter(k => patient[k]).map(k =>
       '<p>' + k[0].toUpperCase() + k.slice(1) + ' · ' + escape(patient[k]) + '</p>').join('') + '</header>';
-  return printDocument('Session Notes', header + sections);
+  return printDocument('Session Notes', header + sections, font);
 }
 
-async function printDocument(title, body, styles = '') {
+async function printDocument(title, body, font, styles = '') {
   const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
     .filter(Boolean).map(root => join(root,'Microsoft','Edge','Application','msedge.exe')).find(existsSync);
   if (!edge) throw new Error('Microsoft Edge is required to generate PDFs.');
   const dir = await mkdtemp(join(tmpdir(),'wallflower-print-'));
   try {
     const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" ' +
-      'content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>' + title +
-      '</title><style>' + printStyles + styles + '</style><body>' + body + '</body>';
+      'content="default-src &#39;none&#39;; font-src data:; style-src &#39;unsafe-inline&#39;"><title>' + title +
+      '</title><style>' + fontStyles(font) + printStyles + styles + '</style><body>' + body + '</body>';
     return await renderPdf(edge, dir, html);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -191,6 +194,7 @@ async function renderPdf(edge, profile, html) {
     }
     const {frameTree}=await command('Page.getFrameTree');
     await command('Page.setDocumentContent',{frameId:frameTree.frame.id,html});
+    await command('Runtime.evaluate',{expression:'document.body.offsetHeight; document.fonts.ready',awaitPromise:true});
     const {data}=await command('Page.printToPDF',{preferCSSPageSize:true,printBackground:true});
     return Buffer.from(data,'base64');
   } finally {
