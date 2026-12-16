@@ -100,7 +100,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .task-form input { flex: 1; min-width: 0; padding: 9px 12px; background: var(--surface); border-color: transparent; }
 .task-form input::placeholder { color: var(--muted); }
 .task-items { min-height: 0; overflow: auto; margin: 0; padding: 6px 24px 18px; list-style: none; }
-.task-row { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr) 32px; align-items: start; gap: 10px; padding: 5px 0; }
+.task-row { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr) 32px 32px; align-items: start; gap: 8px; padding: 5px 0; }
 .task-grip { display: grid; place-items: center; height: 32px; padding: 0; border: 0; color: var(--muted); cursor: grab; }
 .task-grip svg { pointer-events: none; }
 .task-grip:active { cursor: grabbing; }
@@ -353,7 +353,12 @@ dialog::backdrop { background: #151a17a3; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .date-row { grid-template-columns: 1.2fr 1fr 1fr; }
 .dialog-footer { justify-content: flex-end; flex-wrap: wrap; }
-#delete-appointment { margin-right: auto; }
+#delete-appointment, #delete-profile { margin-right: auto; }
+#delete-profile-dialog .dialog-body { gap: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 455px) {
+  #appointment-dialog .dialog-footer:has(#delete-profile:not([hidden])) { padding-inline: 8px; gap: 5px; }
+  #appointment-dialog .dialog-footer:has(#delete-profile:not([hidden])) button { font-size: 12px; padding-inline: 5px; }
+}
 .form-error { color: var(--danger); font-size: 13px; }
 @media (max-width: 1050px) {
   .workspace { padding-inline: 12px; gap: 11px; grid-template-columns: 53px minmax(0, 1fr); }

@@ -8,13 +8,15 @@ import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
 import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan, printPayments } from './transfer.mjs';
-import { paymentReport } from './ui/payment-report.js';
+import { localDay, paymentReport } from './ui/payment-report.js';
+import { startDesktopAlerts } from './desktop-alerts.mjs';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
 mkdirSync(dataDir, { recursive: true });
 const store = openStore(join(dataDir, 'wallflower.sqlite'));
 const base = '/' + randomBytes(24).toString('hex');
 const access = workspaceAccess(store, base);
+const alerts = startDesktopAlerts(store.reminders);
 const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
@@ -26,6 +28,8 @@ const assets = new Map([
   ['payments.css', ['payments.css', 'text/css; charset=utf-8']],
   ['money.js', ['money.js', 'text/javascript; charset=utf-8']],
   ['tasks.js', ['tasks.js', 'text/javascript; charset=utf-8']],
+  ['notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
+  ['notifications.css', ['notifications.css', 'text/css; charset=utf-8']],
   ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
@@ -137,7 +141,9 @@ const server = createServer(async (request, response) => {
     }
     if (method === 'POST' && path === 'api/unlock') {
       const { password } = await readBody(request);
-      return send(200, await access.unlock(password, response));
+      const status=await access.unlock(password, response);
+      alerts.start();
+      return send(200,status);
     }
     if (method === 'POST' && path === 'api/lock') {
       access.lock(request, response);
@@ -160,7 +166,9 @@ const server = createServer(async (request, response) => {
         return send(200,{});
       }
       if (path === 'api/backup') {
-        bytes = await encryptBackup(store.backup(),body.passphrase);
+        const backup=store.backup();
+        backup.reminders.lastBackup=localDay();
+        bytes = await encryptBackup(backup,body.passphrase);
         filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
       } else if (path === 'api/payments-pdf') {
         const report = paymentReport(store.paymentData(),body.month,body.currency);
@@ -180,6 +188,7 @@ const server = createServer(async (request, response) => {
         filename = name+' ('+first+(last !== first ? ' to '+last : '')+') Session Notes.pdf';
       }
       if (access.getSession(request) !== active) return locked();
+      if (path==='api/backup') store.reminders.backedUp();
       response.writeHead(200,{'Content-Type':path.endsWith('pdf')?'application/pdf':'application/octet-stream',
         'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(filename)});
       return response.end(bytes);
@@ -200,6 +209,17 @@ const server = createServer(async (request, response) => {
       store.carryForwardTasks();
       return send(200, store.snapshot());
     }
+    if (path==='api/reminders') {
+      const result=()=>send(200,{...store.reminders.get(),desktopError:alerts.error()});
+      if (method==='GET') return result();
+      if (method==='PUT' || method==='PATCH') return await protectedBody(body=>{
+        if (method==='PUT') store.reminders.configure(body);
+        else store.reminders.act(body);
+        result();
+      });
+    }
+    const deadline=/^api\/tasks\/(\d+)\/deadline$/.exec(path);
+    if (deadline && method==='PUT') return await protectedBody(body=>send(200,store.setDeadline(Number(deadline[1]),body.deadline)));
     const calendarTasks = /^api\/tasks\/completed\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (method === 'GET' && calendarTasks) return send(200, store.completedTasks(calendarTasks[1]));
     const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);
@@ -227,6 +247,12 @@ const server = createServer(async (request, response) => {
     }
     if (method === 'POST' && path === 'api/clients') {
       return await protectedBody(body => send(200, { id: store.createClient(profile(body)) }));
+    }
+    if (method === 'DELETE' && path === 'api/clients') {
+      return await protectedBody(({ id, updated }) => {
+        store.deleteClient(field(id,88,true), field(updated,64));
+        send(200, {});
+      });
     }
     if (method === 'PUT' && path === 'api/clients') {
       return await protectedBody(body => {
@@ -314,6 +340,7 @@ server.listen(0, '127.0.0.1', () => {
 });
 
 function stop() {
+  alerts.stop();
   server.close(() => store.close());
 }
 process.on('SIGINT', stop);

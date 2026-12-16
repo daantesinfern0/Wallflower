@@ -202,6 +202,12 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     s.bill?.payments.forEach(addPayment);
     $('#billing-dialog').showModal();
   }
+  $('#billing-dialog').addEventListener('close',()=>{
+    billingSession = undefined;
+    form.reset();
+    entries.replaceChildren();
+    $('#billing-session').textContent = '';
+  });
   function readBill() {
     const currency = fields.currency.value;
     const payments = Array.from(entries.children,row=>({
@@ -280,5 +286,9 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     };
   }
   search.oninput = filter.onchange = sort.onchange = ()=>{ render(); results.scrollTop=0; };
-  return { show, flush: () => saving?.catch(()=>{}), hide() { clearTimeout(timer); results.replaceChildren(); } };
+  function reviewBill(id) {
+    const session=getData().appointments.find(s=>s.id===id);
+    if (session && !privateMode()) openBill(session);
+  }
+  return { show, reviewBill, flush: () => saving?.catch(()=>{}), hide() { clearTimeout(timer); results.replaceChildren(); } };
 }

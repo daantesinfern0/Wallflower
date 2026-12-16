@@ -12,7 +12,7 @@ function endDrag() {
   document.querySelector('.task-row.drop-before, .task-row.drop-after')?.classList.remove('drop-before', 'drop-after');
 }
 
-export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) {
+export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }) {
   const { period } = panel.dataset;
   const weekly = period === 'weekly';
   const step = weekly ? 7 : 1;
@@ -167,6 +167,17 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
     const box = row.querySelector('input');
     const text = row.querySelector('textarea');
     const remove = row.querySelector('.task-remove');
+    const deadline=row.querySelector('.task-deadline'), label=row.querySelector('.deadline-label');
+    deadline.innerHTML=svg('clock');
+    function renderDeadline(value) {
+      task.deadline=value;
+      label.hidden=!value;
+      label.textContent=value?'Due '+new Date(value).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
+      deadline.title=value?'Edit deadline':'Set deadline';
+      deadline.setAttribute('aria-label',deadline.title);
+    }
+    renderDeadline(task.deadline);
+    label.onclick=deadline.onclick=()=>editDeadline(task,renderDeadline);
     grip.innerHTML = svg('grip');
     grip.setAttribute('aria-label', 'Reorder ' + task.text);
     grip.addEventListener('keydown', event => {
@@ -286,5 +297,10 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor }) 
   next.addEventListener('click', () => show(shift(date ?? currentDay(), step)));
   current.addEventListener('click', () => show(currentDay()));
 
-  return { open: () => show(current.hidden ? currentDay() : date), flush };
+  async function reveal(item) {
+    const target=dateFor(item.day);
+    await show(target<currentDay()?currentDay():target);
+    list.querySelector('[data-task-id="'+item.task+'"] textarea')?.focus();
+  }
+  return { period, reveal, open: () => show(current.hidden ? currentDay() : date), flush };
 }
