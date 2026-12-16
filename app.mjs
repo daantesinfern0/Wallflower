@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
+import { fontAssets, fontStyles } from './typography.mjs';
 import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan } from './transfer.mjs';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
@@ -17,12 +18,15 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
   ['money.js', ['money.js', 'text/javascript; charset=utf-8']],
   ['tasks.js', ['tasks.js', 'text/javascript; charset=utf-8']],
   ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
+assets.set('fonts.css', [fontStyles(), 'text/css; charset=utf-8']);
+for (const [path, { bytes }] of fontAssets) assets.set(path, [bytes, 'font/ttf']);
 
 function field(value, limit, required = false) {
   if (typeof value !== 'string' || value.length > limit || (required && !value.trim())) {
@@ -158,11 +162,11 @@ const server = createServer(async (request, response) => {
         const client = store.getClientProfile(field(body.clientId, 88, true));
         if (!client) throw new Error('Choose a client first.');
         const date = new Date().toLocaleDateString('en-CA');
-        bytes = await printTreatmentPlan(client, field(body.html, 500_000), date);
+        bytes = await printTreatmentPlan(client, field(body.html, 500_000), date, store.getAppearance().font);
         filename = clientFilename(client.name) + ' (' + date + ') Treatment Plan.pdf';
       } else {
         const {patient,sessions} = store.exportNotes(body.id,path === 'api/history-pdf');
-        bytes = await printNotes(patient,sessions);
+        bytes = await printNotes(patient,sessions,store.getAppearance().font);
         const first = sessions[0].day, last = sessions.at(-1).day;
         const name = clientFilename(patient.name);
         filename = name+' ('+first+(last !== first ? ' to '+last : '')+') Session Notes.pdf';
@@ -213,10 +217,14 @@ const server = createServer(async (request, response) => {
         return send(200, {});
       }
     }
+    if (method === 'POST' && path === 'api/clients') {
+      return await protectedBody(body => send(200, { id: store.createClient(profile(body)) }));
+    }
     if (method === 'PUT' && path === 'api/clients') {
       return await protectedBody(body => {
-        store.saveClient(profile(body, true));
-        send(200, {});
+        const client = profile(body, true);
+        store.saveClient(client);
+        send(200, { id: client.newId });
       });
     }
     if (method === 'PUT' && path === 'api/client-settings') {
@@ -258,12 +266,12 @@ const server = createServer(async (request, response) => {
       }
     }
     if (method === 'PUT' && path === 'api/preferences') {
-      return await protectedBody(({ theme, accent, calendarTasks }) => {
+      return await protectedBody(({ theme, accent, calendarTasks, font }) => {
         if (!['light', 'dark', 'system'].includes(theme) || !['sage', 'slate', 'clay', 'lavender'].includes(accent)) {
           throw new Error('Choose a supported theme and accent.');
         }
         if (calendarTasks !== undefined && !['on', 'off'].includes(calendarTasks)) throw new Error('Invalid calendar setting.');
-        store.savePreferences(theme, accent, calendarTasks);
+        store.savePreferences(theme, accent, calendarTasks, font);
         send(200, {});
       });
     }

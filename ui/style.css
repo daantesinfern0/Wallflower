@@ -18,7 +18,7 @@
   --tone: var(--lavender);
   --accent: color-mix(in srgb, var(--tone) 54%, #08160b);
   --soft: color-mix(in srgb, var(--tone) 19%, var(--panel));
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--body-font, system-ui), sans-serif;
   font-size: 14px;
   color: var(--ink);
   background: var(--background);
@@ -45,11 +45,16 @@
 body { margin: 0; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: 32px; font-weight: 650; letter-spacing: -.045em; line-height: 1.14; }
-h2 { font-size: 20px; font-weight: 650; letter-spacing: -.025em; }
-h3 { font-size: 15px; font-weight: 650; }
+h1, h2, h3, h4, legend, .brand, .client-identity strong, #pinned-plan strong {
+  font-family: var(--heading-font); font-weight: 600;
+}
+h1 { font-size: 32px; letter-spacing: -.025em; line-height: 1.18; }
+h2 { font-size: 20px; letter-spacing: -.015em; }
+h3 { font-size: 15px; }
 .muted { color: var(--muted); }
 button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea, select, option { font-family: var(--body-font); }
+input::file-selector-button { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 button, input, textarea, select { border: 1px solid var(--line); border-radius: 8px; }
@@ -58,7 +63,7 @@ button:hover:not(:disabled) { background: var(--hover); }
 :focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
 svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .app-header { height: 68px; display: flex; justify-content: space-between; align-items: center; padding: 0 27px; }
-.brand { display: flex; gap: 9px; align-items: center; font-weight: 650; font-size: 19px; letter-spacing: -.04em; }
+.brand { display: flex; gap: 9px; align-items: center; font-size: 19px; letter-spacing: -.02em; }
 .brand-icon { display: grid; place-items: center; background: var(--soft); border-radius: 10px; width: 32px; height: 32px; }
 .local { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .local span { height: 7px; width: 7px; border-radius: 50%; background: var(--tone); }
@@ -222,6 +227,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .profile h2 { overflow-wrap: anywhere; }
 #clients { display: flex; flex-direction: column; }
 #clients .section-header { flex-wrap: wrap; }
+.client-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .layout-choice { border-radius: 10px; padding: 4px; gap: 3px; background: var(--surface); }
 .layout-choice button { border: 0; padding: 7px 12px; font-size: 13px; font-weight: 600; }
 .layout-choice button[aria-pressed=true] { background: var(--accent); color: white; }
@@ -304,7 +310,15 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 #unlock-form, #unlock-form label { display: grid; gap: 10px; }
 #unlock-form input { background: var(--surface); padding: 8px 10px; min-width: 0; }
 fieldset { border: 0; border-top: 1px solid var(--line); padding: 13px 0 20px; margin: 10px 0; }
-legend { font-weight: 650; font-size: 17px; padding-right: 12px; }
+legend { font-size: 17px; padding-right: 12px; }
+#font-help { font-size: 13px; margin-bottom: 10px; }
+.font-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,265px),1fr)); gap: 9px; }
+.font-options label { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line);
+  border-radius: 9px; cursor: pointer; font: 16px/1.4 var(--body-font); }
+.font-options label:hover { background: var(--hover); }
+.font-options input { margin: 0; }
+.font-options strong { font: 600 18px/1.4 var(--heading-font); }
+.font-options .muted { margin-inline: 3px; }
 .theme-options, .accent-options { display: flex; gap: 9px; flex-wrap: wrap; }
 .theme-options label, .accent-options label { display: flex; align-items: center; gap: 6px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
 #settings-form label:has(input[type="radio"]:checked) { border-color: var(--tone); background: var(--soft); }

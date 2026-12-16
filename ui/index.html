@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wallflower</title>
+  <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="ui.js"></script>
 </head>
@@ -122,9 +123,12 @@
     <main id="clients" class="view panel" hidden>
       <header class="section-header">
         <div><h1>Clients</h1><p class="muted" id="client-count" aria-live="polite"></p></div>
-        <div class="layout-choice" role="group" aria-label="Client layout">
-          <button data-layout="profiles" aria-pressed="true"><span data-icon="rows"></span>Profiles</button>
-          <button data-layout="cards" aria-pressed="false"><span data-icon="cards"></span>Cards</button>
+        <div class="client-actions">
+          <div class="layout-choice" role="group" aria-label="Client layout">
+            <button data-layout="profiles" aria-pressed="true"><span data-icon="rows"></span>Profiles</button>
+            <button data-layout="cards" aria-pressed="false"><span data-icon="cards"></span>Cards</button>
+          </div>
+          <button id="new-client" class="primary"><span data-icon="plus"></span>New client</button>
         </div>
       </header>
       <div class="client-tools">
@@ -156,9 +160,14 @@
             </div>
           </fieldset>
           <fieldset>
+            <legend>Fonts</legend>
+            <p class="muted" id="font-help">The first font is for headings and the second is for body text and controls.</p>
+            <div class="font-options" aria-describedby="font-help"></div>
+          </fieldset>
+          <fieldset>
             <legend>Calendar</legend>
             <label class="calendar-option"><input type="checkbox" name="calendarTasks" checked>Show completed tasks on the calendar</label>
-            <p class="muted">Completed tasks leave your lists after 18 hours. Turn this on to see them on the calendar on the day you checked them off.</p>
+            <p class="muted">Completed daily tasks leave your list after 12 hours and weekly tasks after 18 hours. Turn this on to see them on the calendar on the day you checked them off.</p>
           </fieldset>
           <fieldset>
             <legend>Session fees</legend>

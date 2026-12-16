@@ -144,7 +144,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     results.classList.toggle('card-layout',cards && !!count);
     if (!count) {
       results.innerHTML = data.patients.length ? empty('search','No matching clients','Try another search or filter.') :
-        empty('clients','No clients yet','Schedule an appointment to create your first client profile.');
+        empty('clients','No clients yet','Choose New client to create a profile, or schedule an appointment in Calendar.');
     } else if (cards) {
       const scroll = results.querySelector('.client-cards')?.scrollTop || 0;
       results.innerHTML = '<div class="client-cards">'+records.map(r=>summary(r,true)).join('')+'</div>'+details(active,true);
