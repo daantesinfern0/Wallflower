@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
-import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan } from './transfer.mjs';
+import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan, printPayments } from './transfer.mjs';
+import { paymentReport } from './ui/payment-report.js';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
 mkdirSync(dataDir, { recursive: true });
@@ -20,6 +21,9 @@ const assets = new Map([
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
+  ['payments.js', ['payments.js', 'text/javascript; charset=utf-8']],
+  ['payment-report.js', ['payment-report.js', 'text/javascript; charset=utf-8']],
+  ['payments.css', ['payments.css', 'text/css; charset=utf-8']],
   ['money.js', ['money.js', 'text/javascript; charset=utf-8']],
   ['tasks.js', ['tasks.js', 'text/javascript; charset=utf-8']],
   ['treatment-plan.js', ['treatment-plan.js', 'text/javascript; charset=utf-8']],
@@ -140,7 +144,7 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
-    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/backup','api/restore'].includes(path)) {
+    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore'].includes(path)) {
       const active = access.getSession(request);
       let limit = 4096;
       if (path === 'api/restore') limit = Math.ceil(backupLimit * 4 / 3) + 8192;
@@ -158,6 +162,10 @@ const server = createServer(async (request, response) => {
       if (path === 'api/backup') {
         bytes = await encryptBackup(store.backup(),body.passphrase);
         filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
+      } else if (path === 'api/payments-pdf') {
+        const report = paymentReport(store.paymentData(),body.month,body.currency);
+        bytes = await printPayments(report,store.getAppearance().font);
+        filename = 'Wallflower Payments (' + report.month + ' ' + report.currency + ').pdf';
       } else if (path === 'api/plan-pdf') {
         const client = store.getClientProfile(field(body.clientId, 88, true));
         if (!client) throw new Error('Choose a client first.');

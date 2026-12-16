@@ -27,7 +27,8 @@ export function money(value, currency) {
   return format(currency).format(value / 10 ** digits(currency));
 }
 
-export const received = bill => bill.payments.reduce((sum, p) => sum + p.amount, 0);
+export const received = (bill, through) => bill.payments.reduce((sum, p) =>
+  through && p.day > through ? sum : sum + p.amount, 0);
 export const paymentMethods = ['UPI', 'Cash', 'Bank transfer', 'Card', 'Other'];
 
 export function validateFee({ currency, fee }) {

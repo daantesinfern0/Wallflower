@@ -6,6 +6,7 @@
   <title>Wallflower</title>
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="payments.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
@@ -19,6 +20,7 @@
       <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
       <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
       <button data-view="clients" title="Clients" aria-label="Clients" data-icon="clients"></button>
+      <button data-view="payments" title="Payments" aria-label="Payments" data-icon="payments"></button>
       <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
     </nav>
     <main id="tasks" class="view task-lists" aria-label="To-do lists" hidden>
@@ -137,6 +139,26 @@
         <select id="client-sort" aria-label="Sort clients"><option value="updated">Last updated</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="latest">Latest session</option><option value="count">Most sessions</option><option value="balance">Highest balance</option></select>
       </div>
       <div id="client-results"></div>
+    </main>
+    <main id="payments" class="view panel" hidden>
+      <header class="section-header">
+        <div><h1>Payments</h1><p class="muted" id="payment-range" aria-live="polite"></p></div>
+        <div class="payment-period">
+          <button id="payment-prev" class="icon-button" data-icon="left" aria-label="Previous month"></button>
+          <strong id="payment-month"></strong>
+          <button id="payment-next" class="icon-button" data-icon="right" aria-label="Next month"></button>
+          <button id="payment-current" class="quiet">This month</button>
+          <select id="payment-currency" aria-label="Statement currency"></select>
+        </div>
+        <div class="client-actions">
+          <div class="layout-choice" role="group" aria-label="Payments layout">
+            <button data-payment-layout="overview" aria-pressed="true"><span data-icon="chart"></span>Overview</button>
+            <button data-payment-layout="calendar" aria-pressed="false"><span data-icon="calendar"></span>Calendar</button>
+          </div>
+          <button class="quiet" data-transfer="payments-pdf" title="Export monthly statement PDF" aria-label="Export monthly statement PDF"><span data-icon="download"></span><span>Statement PDF</span></button>
+        </div>
+      </header>
+      <div id="payment-summary"></div>
     </main>
     <main id="settings" class="view" hidden>
       <section class="panel settings-panel">
