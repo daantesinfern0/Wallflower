@@ -2,10 +2,14 @@ import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
+import { createPayments } from './payments.js';
+import { localDay } from './payment-report.js';
 import { defaultFont, fontPairs, isFont } from './fonts.js';
 import { amount, parseFee, currencies } from './money.js';
 
 const icons = {
+  payments: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+  chart: '<path d="M4 4v16h17M9 15V9m5 6V4m5 11v-4"/>',
   clients: '<circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/>',
   rows: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
   cards: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
@@ -40,10 +44,6 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 const svg = icon => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[icon] + '</svg>';
 for (const element of $$('[data-icon]')) element.innerHTML = svg(element.dataset.icon);
 
-function localDay(date = new Date()) {
-  const pad = value => String(value).padStart(2, '0');
-  return String(date.getFullYear()).padStart(4, '0') + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
-}
 const dateFor = key => new Date(key + 'T12:00:00');
 const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
   dateFor(key).toLocaleDateString('en-GB', options);
@@ -99,8 +99,9 @@ let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
 const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor }));
-const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, localDay,
+const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
+const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
 
 async function api(route, method = 'GET', body) {
   const response = await fetch('api/' + route, {
@@ -453,6 +454,8 @@ function updateView(next, clientId) {
   if (next === 'notes') renderHistory();
   if (next === 'clients') clients.show(clientId);
   else clients.hide();
+  if (next === 'payments') payments.show();
+  else payments.hide();
 }
 
 let taskMidnight;
@@ -473,7 +476,8 @@ async function navigate(next, id, requestedPlan) {
   if (changingView) return;
   changingView = true;
   try {
-    if (view === 'settings') await settingsQueue;
+    if (view === 'clients') await clients.flush();
+    await settingsQueue;
     const targetClient = next === 'clients' ? id : undefined;
     if (next === 'clients') id = undefined;
     if (view === 'calendar') await taskUpdates;
@@ -687,6 +691,7 @@ $('#remove-photo').addEventListener('click', () => {
 
 async function reloadData() {
   data = await api('state');
+  if (view === 'payments') payments.show();
   currentSession = currentSession && byAppointment(currentSession.id);
   if (planClientId) $('#note-date').textContent = byClient(planClientId)?.name ?? '';
   if (currentSession && !planClientId) {
@@ -824,9 +829,11 @@ function showPrivacy() {
   button.innerHTML = svg(hidden?'hidden':'eye');
   button.setAttribute('aria-pressed',String(hidden));
   button.title = hidden ? 'Show contact and payment details' : 'Hide contact and payment details';
+  button.setAttribute('aria-label',button.title);
   settings.elements.privacy.checked = hidden;
   if (hidden) $('#client-search').value = '';
   if (view === 'clients') clients.show();
+  if (view === 'payments') payments.show();
 }
 async function togglePrivacy(hidden) {
   $('#privacy').disabled = settings.elements.privacy.disabled = true;
@@ -898,12 +905,13 @@ const passwordDialog = $('#password-dialog');
 const passwordForm = $('#password-form');
 const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
-let transferMode;
+let transferMode, statement;
 const transferTitles = {
   backup: 'Create encrypted backup',
   restore: 'Restore backup',
   'session-pdf': 'Export session PDF',
   'history-pdf': 'Export client history PDF',
+  'payments-pdf': 'Export monthly payment statement',
   'plan-pdf': 'Export treatment plan PDF'
 };
 for (const button of $$('[data-transfer]')) {
@@ -914,6 +922,7 @@ for (const button of $$('[data-transfer]')) {
     }
     if (!await flushNote()) return;
     transferMode = button.dataset.transfer;
+    statement = transferMode === 'payments-pdf' ? payments.selection() : null;
     const backup = transferMode === 'backup', restore = transferMode === 'restore';
     transferForm.reset();
     showFormError(transferForm);
@@ -925,6 +934,7 @@ for (const button of $$('[data-transfer]')) {
     }
     $('#transfer-help').textContent = backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
       restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
+      statement ? statement.title + ' · ' + statement.currency + ' · Includes the full monthly summary without client names. The downloaded PDF opens without a password.' :
       'The downloaded PDF contains identifiable client information and can be opened without a password.';
     transferDialog.showModal();
   });
@@ -934,7 +944,9 @@ transferForm.addEventListener('submit', event => {
   event.preventDefault();
   submitDialog(transferForm, async () => {
     const fields = transferForm.elements;
-    const body = { password: fields.password.value, id: currentSession?.id };
+    const body = { password: fields.password.value };
+    if (statement) Object.assign(body,{ month:statement.month, currency:statement.currency });
+    if (transferMode === 'session-pdf' || transferMode === 'history-pdf') body.id = currentSession?.id;
     if (transferMode === 'plan-pdf') {
       body.clientId = planClientId;
       body.html = cleanNote(editor.innerHTML, true);

@@ -115,10 +115,14 @@ export function openStore(filename) {
     return row ? vault.open('default', row.value) : { currency: 'INR', fee: null };
   }
   function clientSettings() {
-    const rows = db.prepare("SELECT key, value FROM preferences WHERE key IN ('layout','privacy')").all();
+    const rows = db.prepare("SELECT key, value FROM preferences WHERE key IN ('layout','paymentLayout','privacy')").all();
     return { ...Object.fromEntries(rows.map(row => [row.key, row.value])), ...defaults() };
   }
-  function saveSettings({ currency, fee, privacy, layout }) {
+  function saveSettings({ currency, fee, privacy, layout, paymentLayout }) {
+    if (paymentLayout !== undefined) {
+      if (!['overview','calendar'].includes(paymentLayout)) throw new Error('Invalid payment layout.');
+      putPreference.run('paymentLayout',paymentLayout);
+    }
     if (layout !== undefined) {
       if (!['profiles','cards'].includes(layout)) throw new Error('Invalid layout.');
       putPreference.run('layout',layout);
@@ -168,6 +172,14 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    paymentData() {
+      const settings = clientSettings();
+      if (settings.privacy === 'on') throw new Error('Turn off privacy mode to export a statement.');
+      const byId = new Map(bills().map(bill => [bill.appointment_id,bill]));
+      const appointments = db.prepare('SELECT id, day, end, cancelled FROM appointments').all()
+        .map(row => ({ ...row, bill:byId.get(row.id) }));
+      return { clientSettings:settings, appointments };
+    },
     saveClientSettings(settings) {
       transaction(() => saveSettings(settings));
     },

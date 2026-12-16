@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fontStyles } from './typography.mjs';
 import { defaultFont } from './ui/fonts.js';
+import { reportLabels, statuses } from './ui/payment-report.js';
 
 const derive = promisify(scrypt);
 
@@ -135,6 +136,41 @@ export function printNotes(patient, sessions, font = defaultFont) {
     ['pronouns','age','concerns'].filter(k => patient[k]).map(k =>
       '<p>' + k[0].toUpperCase() + k.slice(1) + ' · ' + escape(patient[k]) + '</p>').join('') + '</header>';
   return printDocument('Session Notes', header + sections, font);
+}
+
+export function printPayments(r, font = defaultFont) {
+  const { cash, range, prior, receiptsDelta, sessionsDelta, average } = reportLabels(r);
+  const table = (columns,rows) => `<table><thead><tr>${columns.map(c=>'<th>'+escape(c)+'</th>').join('')}</tr></thead>
+    <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
+  const body = `<header><h1>Monthly payment statement</h1><strong>${range} · ${r.currency}</strong></header>
+    ${table(['Received','Outstanding','Sessions taken','Session fees'],[
+      [cash(r.received),cash(r.outstanding),r.sessions,cash(r.fees)]])}
+    <p>Receipts ${receiptsDelta} · Sessions ${sessionsDelta} · ${prior}</p>
+    <p>${statuses(r)}</p><p>Average fee per session ${average} · Average weekly receipts ${cash(r.averageWeek)}</p>
+    ${r.missing ? '<p>Sessions with missing fees are excluded from balances and average fees.</p>' : ''}
+    <h2>Weekly summary</h2>
+    ${table(['Week','Sessions','Fees','Still due','Payments','Received'],
+      r.weeks.map(w=>[w.label,w.sessions,cash(w.fees),cash(w.due),w.payments,cash(w.received)]))}
+    <h2>Payment methods</h2>
+    ${table(['Payment method','Received'],[...Array.from(r.methods,([method,value])=>[method,cash(value)]),
+      ['Total ('+r.payments+')',cash(r.received)]])}
+    <h2>Outstanding balances</h2>
+    ${table(['Opening balance','Earlier sessions still due','This month still due','Total due'],
+      [[cash(r.opening),cash(r.earlier),cash(r.due),cash(r.outstanding)]])}
+    ${r.advance ? '<p>Prior advances applied to this month’s sessions · '+cash(r.advance)+'</p>' : ''}
+    ${r.otherReceipts ? '<p>Receipts for upcoming or removed sessions · '+cash(r.otherReceipts)+'</p>' : ''}
+    <p>Receipts follow payment dates. Fees count when sessions end. Balances reflect the end of the reporting period.</p>`;
+  return printDocument('Monthly payment statement',body,font,`
+    @page { margin: 15mm; }
+    body { font-size: 10pt; line-height: 1.35; }
+    header { border-color: #76698b; padding-bottom: 7pt; }
+    h1 { font-size: 19pt; } h2 { font-size: 13pt; color: #544966; margin: 13pt 0 0; }
+    table { width: 100%; border-collapse: collapse; margin: 6pt 0 9pt; }
+    td,th { text-align: right; padding: 4pt; border-bottom: 1px solid #ccc; }
+    td:first-child,th:first-child { text-align: left; }
+    th { background: #efedf4; print-color-adjust: exact; }
+    tr { break-inside: avoid; }
+  `);
 }
 
 async function printDocument(title, body, font, styles = '') {

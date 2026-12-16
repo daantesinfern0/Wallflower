@@ -1,6 +1,8 @@
 import { amount, money, parseFee, paymentMethods, received, validateBill } from './money.js';
+import { localDay } from './payment-report.js';
 
 export function clientRecords(data, now = new Date()) {
+  const today = localDay(now);
   const groups = Map.groupBy(data.appointments, s => s.patient_id);
   return data.patients.map(client => {
     const sessions = groups.get(client.id) ?? [];
@@ -16,7 +18,7 @@ export function clientRecords(data, now = new Date()) {
       }
       const bill = session.bill;
       if (bill?.fee == null) continue;
-      const paid = received(bill);
+      const paid = received(bill,today);
       if (!paid && (session.cancelled || !past)) continue;
       const sums = totals.get(bill.currency) ?? { paid: 0, due: 0 };
       sums.paid += paid;
@@ -28,13 +30,13 @@ export function clientRecords(data, now = new Date()) {
   });
 }
 
-export function createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, localDay,
+export function createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate,
   api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate }) {
   const results = $('#client-results'), search = $('#client-search');
   const filter = $('#client-filter'), sort = $('#client-sort');
   const form = $('#billing-form'), entries = $('#payment-entries');
   const fields = form.elements;
-  let selected, billingSession, timer, busy = false;
+  let selected, billingSession, timer, saving;
   const preferences = () => getData().clientSettings;
   const privateMode = () => preferences().privacy === 'on';
   const layout = () => preferences().layout || 'profiles';
@@ -65,7 +67,9 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
   }
   function sessionRow(s) {
     const bill = s.bill;
-    const paid = bill && received(bill);
+    const today = localDay();
+    const paid = bill && received(bill,today);
+    const hasFuturePayment = bill?.payments.some(p=>p.day>today);
     const full = bill?.fee > 0 && paid === bill.fee;
     const pending = new Date(s.day+'T'+s.end) > new Date();
     const type = s.title.toLocaleLowerCase().startsWith(s.session_type.toLocaleLowerCase()) ? '' : s.session_type;
@@ -74,13 +78,14 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     if (!privateMode()) {
       const fee = bill?.fee == null ? 'Set fee' : bill.fee === 0 ? 'No charge' : money(bill.fee,bill.currency);
       payment = `<div class="bill-actions"><button class="quiet compact" data-bill="${s.id}" title="Edit fee and payments">${fee}</button>
-        ${bill?.fee ? `<label><input type="checkbox" data-paid="${s.id}" aria-label="Paid for ${sessionDate(s)}" ${full?'checked':''}>Paid</label>` : ''}</div>`;
+        ${bill?.fee ? `<label><input type="checkbox" data-paid="${s.id}" aria-label="Paid for ${sessionDate(s)}"
+          ${full?'checked':''} ${hasFuturePayment?'disabled title="Edit the scheduled payment using the fee button"':''}>Paid</label>` : ''}</div>`;
     }
     return `<article class="visit">
       <div class="visit-head"><strong>${sessionDate(s)}${s.cancelled?' · Removed':pending?' · Scheduled':''}</strong>${payment}</div>
       <div class="muted">${label}</div>
       ${s.summary ? `<p>${escape(s.summary)}</p>` : ''}
-      ${privateMode() || !paid ? '' : bill.payments.map(p=>`<p class="payment-line">${money(p.amount,bill.currency)} received · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}</p>`).join('')}
+      ${privateMode() || !bill ? '' : bill.payments.map(p=>`<p class="payment-line">${money(p.amount,bill.currency)} ${p.day>today?'scheduled':'received'} · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}</p>`).join('')}
       <div class="visit-actions">${s.cancelled?'':`<button class="quiet compact" data-edit="${s.id}">Edit appointment</button>`}
         ${!s.cancelled || s.note_updated ? `<button class="quiet compact" data-note="${s.id}">Open notes ${svg('right')}</button>`:''}</div>
     </article>`;
@@ -162,7 +167,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     const nearest = data.appointments.reduce((min,s)=>{
       const end = Date.parse(s.day+'T'+s.end);
       return !s.cancelled && end>now ? Math.min(end,min) : min;
-    }, Infinity);
+    }, new Date().setHours(24,0,0,0));
     if (Number.isFinite(nearest)) timer = setTimeout(()=>render(), Math.min(2147483647,nearest-now+100));
   }
   function show(id) {
@@ -240,19 +245,19 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
   results.onchange = async event=>{
     const box = event.target.closest('[data-paid]');
     if (!box || privateMode()) return;
-    if (busy) { box.checked = !box.checked; return; }
-    busy = true;
+    if (saving) { box.checked = !box.checked; return; }
     results.inert = true;
     try {
       const s = getData().appointments.find(s=>s.id===Number(box.dataset.paid));
       const bill = structuredClone(s.bill);
       if (box.checked) bill.payments.push({amount:bill.fee-received(bill),day:localDay(),method:''});
       else bill.payments.pop();
-      await saveBill(s,bill);
+      saving = saveBill(s,bill);
+      await saving;
     } catch(error) {
       box.checked = !box.checked;
       notify(error.message);
-    } finally { busy = false; results.inert = false; }
+    } finally { saving = undefined; results.inert = false; }
   };
   results.onclick = event=>{
     const b = event.target.closest('button');
@@ -275,5 +280,5 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     };
   }
   search.oninput = filter.onchange = sort.onchange = ()=>{ render(); results.scrollTop=0; };
-  return { show, hide() { clearTimeout(timer); results.replaceChildren(); } };
+  return { show, flush: () => saving?.catch(()=>{}), hide() { clearTimeout(timer); results.replaceChildren(); } };
 }
