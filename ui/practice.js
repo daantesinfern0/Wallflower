@@ -1,0 +1,211 @@
+export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify }) {
+  const setup = $('#therapist-dialog'), form = $('#therapist-form'), fields = form.elements;
+  function practiceType() {
+    const organization = fields.practice.value === 'Organization';
+    $('#organization-field').hidden = !organization;
+    fields.organization.required = organization;
+    fields.organization.disabled = !organization;
+  }
+  fields.practice.onchange = practiceType;
+  setup.onclose = ()=>form.reset();
+  function editProfile(profile, createPassword, onComplete) {
+    form.reset();
+    showFormError(form);
+    for (const [key,value] of Object.entries(profile ?? {})) fields.namedItem(key).value = value;
+    practiceType();
+    $('#therapist-heading').textContent = profile ? 'Therapist profile' : 'Welcome to Wallflower';
+    $('#cancel-therapist').hidden = !profile;
+    $('#save-therapist').textContent = profile ? 'Save profile' : 'Open workspace';
+    $('#setup-password').hidden = !createPassword;
+    for (const input of [fields.next,fields.confirmation]) {
+      input.required = createPassword;
+      input.disabled = !createPassword;
+    }
+    form.querySelector('details').open = false;
+    setup.oncancel = event => { if (!profile) event.preventDefault(); };
+    form.onsubmit = event=>{
+      event.preventDefault();
+      submitDialog(form,async ()=>{
+        const {next,confirmation,...values} = Object.fromEntries(new FormData(form));
+        const password = createPassword ? {current:'',next,confirmation} : undefined;
+        await api('therapist','PUT',{profile:values,password});
+        form.reset();
+        setup.close();
+        if (onComplete) onComplete();
+        else notify('Therapist profile updated.');
+      });
+    };
+    setup.showModal();
+    setup.scrollTop = 0;
+  }
+  $('#edit-therapist').onclick = async ()=>{
+    try { editProfile(await api('therapist'),false); }
+    catch (error) { notify(error.message); }
+  };
+
+  const templates = $('#templates-dialog'), editor = $('#template-source'), preview = $('#template-preview');
+  const tabs = [...templates.querySelectorAll('[data-kind]')];
+  let templateClient, kind, doc;
+  function editing(active) {
+    $('#template-editor').hidden = !active;
+    preview.hidden = active;
+    for (const tab of tabs) {
+      tab.setAttribute('aria-pressed',String(tab.dataset.kind === kind));
+      tab.hidden = active && tab.dataset.kind !== kind;
+    }
+    $('#reset-template').hidden = active || !doc.custom;
+    $('#edit-template').hidden = active;
+    $('#copy-email').hidden = active || kind !== 'email';
+    $('[data-transfer="template-pdf"]').hidden = active;
+    $('#cancel-template').hidden = $('#save-template').hidden = !active;
+    $('#template-help').textContent = active
+      ? 'Keep {{fields}} for automatic updates. Use # for a title, ## for headings and - for list items. Changes apply only to this client.'
+      : kind === 'email' ? 'Review before copying. Wallflower does not send email.'
+      : 'Review qualifications, fees, blank fields and India-specific terms before use. Save returned copies as signed forms in Resources.';
+    if (!active && doc.privateMode && doc.source.includes('{{fee}}'))
+      $('#template-help').textContent += ' Privacy mode hides the fee in this preview only.';
+    showFormError(templates);
+    if (active) {
+      editor.value = doc.source;
+      editor.focus();
+      editor.setSelectionRange(0,0);
+    } else {
+      preview.innerHTML = doc.html;
+      preview.scrollTop = 0;
+      $('#template-fields').innerHTML = doc.fields.map(field=>
+        '<button class="quiet compact" data-field="'+field+'">'+field+'</button>').join('');
+    }
+  }
+  async function loadTemplate(next,action='read',id=templateClient) {
+    const opening = !templates.open;
+    const result = await api('templates','POST',{clientId:id,kind:next,action,
+      source:action === 'save' ? editor.value : undefined});
+    if (opening && templates.open) return;
+    templateClient = id;
+    $('#templates-heading').textContent = 'Templates · '+byClient(id).name;
+    kind = next;
+    doc = result;
+    editing(false);
+    if (opening) templates.showModal();
+  }
+  async function openTemplates(id) {
+    try {
+      await loadTemplate('email','read',id);
+    } catch (error) { notify(error.message); }
+  }
+  for (const tab of tabs) tab.onclick = ()=>{
+    if ($('#template-editor').hidden) submitDialog(templates,()=>loadTemplate(tab.dataset.kind));
+  };
+  $('#edit-template').onclick = ()=>editing(true);
+  $('#cancel-template').onclick = ()=>editing(false);
+  $('#save-template').onclick = ()=>submitDialog(templates,()=>loadTemplate(kind,'save'));
+  $('#reset-template').onclick = ()=>{
+    if (confirm('Replace this client’s edits with the default template?')) submitDialog(templates,()=>loadTemplate(kind,'reset'));
+  };
+  $('#template-fields').onclick = event=>{
+    const field = event.target.dataset.field;
+    if (!field) return;
+    const token = '{{'+field+'}}';
+    editor.setRangeText(field==='signatures' ? '\n\n'+token+'\n\n' : token,editor.selectionStart,editor.selectionEnd,'end');
+    editor.focus();
+  };
+  $('#copy-email').onclick = async ()=>{
+    try {
+      await navigator.clipboard.writeText(doc.plain);
+      $('#template-help').textContent = 'Email copied to your clipboard.';
+    } catch { showFormError(templates,'Select the email text and use Ctrl+C to copy it.'); }
+  };
+  templates.onclose = ()=>{
+    editor.value = preview.textContent = '';
+    doc = null;
+  };
+
+  const folder = $('#resources-dialog'), list = $('#resource-list'), search = $('#resource-search');
+  const entry = $('#resource-dialog'), resourceForm = $('#resource-form'), controls = resourceForm.elements;
+  let clientId, items = [], selected;
+  const category = item=>item.signed ? 'Signed consent form' : item.filename ? 'File' : item.url ? 'Article' : 'Note';
+  function render() {
+    const query = search.value.trim().toLowerCase();
+    const matches = items.filter(item=>[category(item),item.title,item.notes,item.filename,item.url]
+      .join(' ').toLowerCase().includes(query));
+    list.innerHTML = matches.map(item=>`<div class="resource-row">
+      <button class="resource-item" data-resource="${item.id}">
+        <span class="resource-tag">${category(item)}</span>
+        <strong>${escape(item.title)}</strong>
+        <span class="muted">${escape([item.filename !== item.title && item.filename,item.notes.slice(0,160)].filter(Boolean).join(' · ') || item.url || 'Open to download')}</span>
+      </button>
+      ${item.url ? '<a href="'+escape(item.url)+'" target="_blank" rel="noopener noreferrer" title="'+escape(item.url)+'">Open article ↗</a>' : ''}
+    </div>`).join('') || '<p class="resource-empty muted">'+svg('folder')+
+      (query ? 'No matching resources.' : 'Add a research note, an article link, a file or a signed consent form.')+'</p>';
+  }
+  async function openResources(id) {
+    try {
+      const result = await api('resources','POST',{clientId:id,action:'list'});
+      if (folder.open) return;
+      clientId = id;
+      items = result;
+      search.value = '';
+      $('#resources-heading').textContent = 'Resources · '+byClient(id).name;
+      render();
+      folder.showModal();
+    } catch (error) { notify(error.message); }
+  }
+  search.oninput = render;
+  folder.onclose = ()=>{ list.textContent = ''; items = []; };
+  function openEntry(item) {
+    selected = item;
+    resourceForm.reset();
+    showFormError(resourceForm);
+    $('#resource-heading').textContent = item ? 'Edit resource' : 'Add resource';
+    for (const field of ['title','notes','url']) controls[field].value = item?.[field] ?? '';
+    controls.signed.checked = !!item?.signed;
+    $('#resource-signed').hidden = !!item && !item.filename;
+    $('#resource-upload').hidden = !!item;
+    $('#resource-file').textContent = item?.filename ? 'Download '+item.filename : '';
+    $('[data-transfer="resource-download"]').hidden = !item?.filename;
+    $('#delete-resource').hidden = !item;
+    entry.showModal();
+  }
+  entry.onclose = ()=>{ resourceForm.reset(); selected = null; };
+  $('#add-resource').onclick = ()=>openEntry();
+  list.onclick = event=>{
+    const button = event.target.closest('[data-resource]');
+    if (button) openEntry(items.find(i=>i.id===button.dataset.resource));
+  };
+  controls.file.onchange = ()=>{
+    const file = controls.file.files[0];
+    if (file && !controls.title.value) controls.title.value = file.name.slice(0,180);
+  };
+  async function change(input) {
+    items = await api('resources','POST',{...input,clientId,id:selected?.id});
+    search.value = '';
+    render();
+    entry.close();
+  }
+  $('#delete-resource').onclick = ()=>{
+    if (confirm('Permanently delete this resource and any attached file?'))
+      submitDialog(resourceForm,()=>change({action:'remove'}));
+  };
+  resourceForm.onsubmit = event=>{
+    event.preventDefault();
+    submitDialog(resourceForm,async ()=>{
+      const {file,...input} = Object.fromEntries(new FormData(resourceForm));
+      if (!selected && file.name) {
+        if (!file.size || file.size > 10*1024*1024) throw new Error('Choose a non-empty file up to 10 MiB.');
+        input.filename = file.name;
+        input.content = await new Promise((resolve,reject)=>{
+          const reader = new FileReader();
+          reader.onload = ()=>resolve(reader.result.split(',')[1]);
+          reader.onerror = ()=>reject(new Error('Could not read this file.'));
+          reader.readAsDataURL(file);
+        });
+      }
+      await change({...input,signed:controls.signed.checked,action:selected?'edit':'add'});
+    });
+  };
+  return {
+    openTemplates,openResources,
+    selection:mode=>mode === 'template-pdf' ? {clientId:templateClient,kind} : {clientId,id:selected.id},
+    setup:(createPassword,done)=>editProfile(null,createPassword,done)
+  };
+}

@@ -88,7 +88,7 @@ export function workspaceAccess(store, base) {
       if (!Number.isInteger(ageMs) || ageMs < 0 || ageMs >= idleMs) throw new Error('Invalid activity time.');
       current.activeAt = Math.max(current.activeAt, Date.now() - ageMs);
     },
-    async updatePassword(request, response, { current, next, confirmation }) {
+    async updatePassword(request, response, { current, next, confirmation }, initialProfile) {
       const active = getSession(request);
       if (!active) return false;
       if ([current, next, confirmation].some(value => typeof value !== 'string' || value.length > 256)) {
@@ -104,7 +104,7 @@ export function workspaceAccess(store, base) {
         digest = salt + ':' + (await hash(next, salt)).toString('hex');
       }
       if (getSession(request) !== active) return false;
-      store.setPassword(old, digest);
+      store.setPassword(old, digest, initialProfile);
       startSession(response, digest);
       return true;
     }

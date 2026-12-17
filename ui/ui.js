@@ -2,6 +2,7 @@ import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
+import { createPractice } from './practice.js';
 import { createPayments } from './payments.js';
 import { createNotifications } from './notifications.js';
 import { localDay } from './payment-report.js';
@@ -15,6 +16,7 @@ const icons = {
   payments: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
   chart: '<path d="M4 4v16h17M9 15V9m5 6V4m5 11v-4"/>',
   clients: '<circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/>',
+  folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/>',
   rows: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
   cards: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   edit: '<path d="m15 5 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1Z"/>',
@@ -105,7 +107,8 @@ let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
 const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }));
-const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate,
+const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify });
+const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
 const notifications = createNotifications({ $, svg, escape, api, money, getData:()=>data, notify,
@@ -477,8 +480,10 @@ function renderHistory() {
     (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
     (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') +
     (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div>' +
-    '<button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + svg('clients') + '</button></div>';
+    '<div class="profile-tools"><button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + svg('clients') + '</button>' +
+    '<button class="icon-button" id="open-resources" title="Open client resources" aria-label="Open client resources">' + svg('folder') + '</button></div></div>';
   $('#open-profile').onclick = () => navigate('clients',clientId);
+  $('#open-resources').onclick = () => practice.openResources(clientId);
   const sessions = data.appointments.filter(session => session.patient_id === client.id &&
     (session.note_updated || (planClientId && session === currentSession && !session.cancelled))).reverse();
   $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
@@ -1024,6 +1029,8 @@ const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode, statement;
 const transferTitles = {
+  'template-pdf': 'Download template PDF',
+  'resource-download': 'Download resource',
   backup: 'Create encrypted backup',
   restore: 'Restore backup',
   'session-pdf': 'Export session PDF',
@@ -1050,6 +1057,8 @@ for (const button of $$('[data-transfer]')) {
       label.querySelector('input').required = visible;
     }
     $('#transfer-help').textContent = backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
+      transferMode === 'resource-download' ? 'The downloaded copy will be outside Wallflower’s encryption. Store it securely.' :
+      transferMode === 'template-pdf' ? 'The PDF opens without a password. Linked fees are included even when privacy mode is on.' :
       restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
       statement ? statement.title + ' · ' + statement.currency + ' · Includes the full monthly summary without client names. The downloaded PDF opens without a password.' :
       'The downloaded PDF contains identifiable client information and can be opened without a password.';
@@ -1062,6 +1071,7 @@ transferForm.addEventListener('submit', event => {
   submitDialog(transferForm, async () => {
     const fields = transferForm.elements;
     const body = { password: fields.password.value };
+    if (['template-pdf','resource-download'].includes(transferMode)) Object.assign(body,practice.selection(transferMode));
     if (statement) Object.assign(body,{ month:statement.month, currency:statement.currency });
     if (transferMode === 'session-pdf' || transferMode === 'history-pdf') body.id = currentSession?.id;
     if (transferMode === 'plan-pdf') {
@@ -1224,6 +1234,17 @@ function showLockScreen() {
 }
 
 async function openWorkspace() {
+  if (!await api('therapist')) {
+    lockScreen.hidden = true;
+    workspaceOpen = true;
+    lastActivity = lastPulse = security.activeAt;
+    checkIdle();
+    practice.setup(!security.hasPassword,()=>{
+      history.replaceState(null,'',location.pathname);
+      location.reload();
+    });
+    return;
+  }
   await reloadData();
   settings.elements.currency.value = data.clientSettings.currency;
   settings.elements.defaultFee.value = amount(data.clientSettings.fee,data.clientSettings.currency);

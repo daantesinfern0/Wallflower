@@ -30,7 +30,7 @@ export function clientRecords(data, now = new Date()) {
   });
 }
 
-export function createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate,
+export function createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate }) {
   const results = $('#client-results'), search = $('#client-search');
   const filter = $('#client-filter'), sort = $('#client-sort');
@@ -101,6 +101,8 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
         ${metric('Concerns',c.concerns)}${metric('Client details',c.details)}
         ${metrics(r)}${metric('Next session',r.next && sessionDate(r.next))}
         <div class="visit-actions"><button class="quiet compact" data-plan>Treatment plan</button>
+        <button class="quiet compact" data-resources>${svg('folder')} Resources</button>
+        <button class="quiet compact" data-templates>Templates</button>
         <button class="quiet compact" data-schedule>${svg('plus')} Appointment</button></div>
       </section>
       <section><div class="client-heading"><h3>Session history</h3>${cards ? balance(r) : ''}</div>
@@ -277,6 +279,8 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     if (b.hasAttribute('data-profile-edit')) edit(null,selected,true);
     if (b.hasAttribute('data-schedule')) edit(null,selected);
     if (b.hasAttribute('data-plan')) navigate('notes',undefined,selected);
+    if (b.hasAttribute('data-resources')) practice.openResources(selected);
+    if (b.hasAttribute('data-templates')) practice.openTemplates(selected);
     if (b.dataset.bill && !privateMode()) openBill(getData().appointments.find(s=>s.id===Number(b.dataset.bill)));
   };
   for (const button of document.querySelectorAll('[data-layout]')) {

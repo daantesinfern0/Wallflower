@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { clientLibrary } from './library.mjs';
 import { billingVault } from './billing.mjs';
 import { deadlineValue, reminderStore } from './reminders.mjs';
 import { isFont } from './ui/fonts.js';
@@ -109,6 +110,7 @@ export function openStore(filename) {
   }
   const putPreference = db.prepare('INSERT OR REPLACE INTO preferences VALUES (?, ?)');
   const vault = billingVault(db, filename === ':memory:');
+  const library = clientLibrary(db,vault,clientSettings);
   const getBill = db.prepare('SELECT sealed FROM billing WHERE appointment_id=?');
   const putBill = db.prepare('INSERT OR REPLACE INTO billing VALUES (?,?)');
   const touch = db.prepare("UPDATE patients SET updated=? WHERE id=(SELECT patient_id FROM appointments WHERE id=?)");
@@ -175,6 +177,7 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    library,
     reminders,
     paymentData() {
       const settings = clientSettings();
@@ -208,6 +211,7 @@ export function openStore(filename) {
           throw new Error('This client could not be found.');
         }
         if (id !== newId) {
+          library.renamed(id,newId);
           db.prepare('UPDATE appointments SET patient_id=? WHERE patient_id=?').run(newId,id);
           db.prepare('UPDATE treatment_plans SET client_id=? WHERE client_id=?').run(newId,id);
         }
@@ -338,7 +342,7 @@ export function openStore(filename) {
     },
     backup() {
       return transaction(() => ({
-        billing: bills(), clientSettings: clientSettings(), reminders: reminders.backup(),
+        billing: bills(), clientSettings: clientSettings(), reminders: reminders.backup(), library: library.backup(),
         patients: db.prepare('SELECT * FROM patients').all(),
         treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
         tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
@@ -400,6 +404,7 @@ export function openStore(filename) {
         }
         for (const [k,v] of Object.entries(preferences)) putPreference.run(k,v);
         reminders.restore(data.reminders);
+        library.restore(data.library);
         if (data.clientSettings !== undefined) saveSettings(data.clientSettings);
         if (data.billing !== undefined) {
           if (!Array.isArray(data.billing)) invalid();
@@ -471,10 +476,14 @@ export function openStore(filename) {
     getPassword() {
       return db.prepare('SELECT digest FROM workspace_password WHERE singleton=1').get()?.digest ?? '';
     },
-    setPassword(expected, digest) {
+    setPassword(expected, digest, initialProfile) {
       transaction(() => {
         const current = db.prepare('SELECT digest FROM workspace_password WHERE singleton=1').get()?.digest ?? '';
         if (current !== expected) throw new Error('The password changed. Reopen the workspace and try again.');
+        if (initialProfile) {
+          if (current || !digest || library.therapist()) throw new Error('Check your setup and try again.');
+          library.saveProfile(initialProfile);
+        }
         if (digest) db.prepare('INSERT OR REPLACE INTO workspace_password VALUES (1, ?)').run(digest);
         else db.prepare('DELETE FROM workspace_password WHERE singleton=1').run();
       });

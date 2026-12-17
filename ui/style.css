@@ -223,7 +223,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 #privacy { color: var(--muted); border-color: transparent; }
 #privacy[aria-pressed=true] { background: var(--soft); color: var(--ink); }
 .private .sensitive, .private .fee-settings { display: none; }
-#open-profile { margin-left: auto; flex: none; }
+.profile-tools { margin-left: auto; flex: none; display: grid; gap: 4px; }
 .profile h2 { overflow-wrap: anywhere; }
 #clients { display: flex; flex-direction: column; }
 #clients .section-header { flex-wrap: wrap; }
