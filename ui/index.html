@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="payments.css">
   <link rel="stylesheet" href="notifications.css">
+  <link rel="stylesheet" href="practice.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
@@ -174,6 +175,11 @@
         <header class="section-header"><div><h1>Settings</h1><p class="muted">Make the workspace feel comfortable to use.</p></div></header>
         <form id="settings-form">
           <fieldset>
+            <legend>Therapist profile</legend>
+            <p class="muted">Your professional details and practice policies fill in welcome emails and consent forms.</p>
+            <button type="button" class="quiet" id="edit-therapist">Edit therapist profile</button>
+          </fieldset>
+          <fieldset>
             <legend>Theme</legend>
             <div class="theme-options">
               <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
@@ -206,7 +212,7 @@
               <label>Currency<select name="currency"></select></label>
               <label>Default session fee<input name="defaultFee" type="text" maxlength="14" inputmode="decimal" placeholder="No default fee" autocomplete="off"></label>
             </div>
-            <p class="muted">Applies only to new appointments. Existing fees and payments keep their original currency.</p>
+            <p class="muted">Applies to new appointments and the linked fee on consent forms. Existing appointments, payments and signed files stay unchanged.</p>
           </fieldset>
           <fieldset>
             <legend>Privacy</legend>
@@ -216,7 +222,10 @@
           <fieldset id="reminder-settings"><legend>Notifications</legend></fieldset>
           <p id="settings-status" class="muted" role="status"></p>
         </form>
-        <section class="security-settings"><h2>Backup and restore</h2><div class="security-actions"><button class="quiet" data-transfer="backup">Create encrypted backup</button><button class="quiet" data-transfer="restore">Restore backup</button></div></section>
+        <section class="security-settings"><h2>Backup and restore</h2>
+          <p class="muted">Encrypted backups include your therapist profile, template edits and all client resources. The 64 MiB limit applies to the entire backup, including encoded files.</p>
+          <div class="security-actions"><button class="quiet" data-transfer="backup">Create encrypted backup</button><button class="quiet" data-transfer="restore">Restore backup</button></div>
+        </section>
         <section class="security-settings" aria-labelledby="security-heading">
           <h2 id="security-heading">Password and lock</h2>
           <p class="muted">Wallflower locks after five minutes of inactivity.</p>
@@ -257,6 +266,95 @@
     </section>
   </main>
   <p id="notice" class="notice" role="status" hidden></p>
+  <dialog id="therapist-dialog" aria-labelledby="therapist-heading">
+    <form id="therapist-form" autocomplete="off">
+      <header class="dialog-heading"><span class="brand-icon" data-icon="flower"></span><h2 id="therapist-heading"></h2></header>
+      <div class="dialog-body">
+        <p class="muted">Set up your therapist profile for welcome emails and consent forms. You can change these details in Settings.</p>
+        <div class="form-row">
+          <label>Professional name (required)<input name="name" required maxlength="100" autofocus></label>
+          <label>Title and qualifications<input name="credentials" maxlength="160"></label>
+          <label>Practice type<select name="practice"><option>Independent</option><option>Organization</option></select></label>
+          <label id="organization-field">Organization name (required)<input name="organization" maxlength="160"></label>
+          <label>Mode of practice<input name="mode" maxlength="160" placeholder="In person, online or both"></label>
+          <label>Professional email<input name="email" type="email" maxlength="160"></label>
+          <label>Work phone<input name="phone" type="tel" maxlength="160"></label>
+        </div>
+        <details>
+          <summary>Registration, website and session policies</summary>
+          <div class="form-row">
+            <label>Professional registration<input name="registration" maxlength="160"></label>
+            <label>Website<input name="website" type="url" placeholder="https://" maxlength="2048"></label>
+            <label>Session length<input name="duration" placeholder="50 minutes" maxlength="160"></label>
+            <label>Booking method<input name="booking" placeholder="Email" maxlength="160"></label>
+            <label>Minimum booking notice<input name="notice" placeholder="24 hours" maxlength="160"></label>
+            <p class="muted">Consent forms use the default session fee from Settings.</p>
+          </div>
+          <label>Cancellation, rescheduling and late fees<textarea name="cancellation" rows="2" maxlength="1000"></textarea></label>
+        </details>
+        <section id="setup-password">
+          <h3>Protect your workspace</h3>
+          <div class="form-row">
+            <label>Create password<input type="password" name="next" autocomplete="new-password" minlength="8" maxlength="256"></label>
+            <label>Confirm password<input type="password" name="confirmation" autocomplete="new-password" minlength="8" maxlength="256"></label>
+          </div>
+          <p class="muted">Use at least 8 characters. You’ll need this password to unlock Wallflower and download documents.</p>
+        </section>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button id="cancel-therapist" class="quiet" type="button" data-close-dialog>Cancel</button><button id="save-therapist" class="primary">Save profile</button></footer>
+    </form>
+  </dialog>
+  <dialog id="templates-dialog" aria-labelledby="templates-heading">
+    <header class="dialog-heading"><h2 id="templates-heading"></h2><button class="icon-button" data-icon="close" aria-label="Close" data-close-dialog></button></header>
+    <div class="dialog-body">
+      <div class="layout-choice"><button data-kind="email">Welcome email</button><button data-kind="consent">Consent form</button></div>
+      <p class="muted" id="template-help"></p>
+      <article id="template-preview"></article>
+      <div id="template-editor" hidden>
+        <label>Template for this client<textarea id="template-source" maxlength="50000" spellcheck="true"></textarea></label>
+        <details><summary>Insert a linked field</summary><div id="template-fields"></div></details>
+      </div>
+      <p class="form-error" role="alert" hidden></p>
+    </div>
+    <footer class="dialog-footer">
+      <button class="text-button" id="reset-template">Restore default</button>
+      <button class="quiet" id="edit-template">Edit template</button>
+      <button class="quiet" id="copy-email">Copy email</button>
+      <button class="primary" data-transfer="template-pdf"><span data-icon="download"></span>Download PDF</button>
+      <button class="quiet" id="cancel-template">Cancel</button><button class="primary" id="save-template">Save changes</button>
+    </footer>
+  </dialog>
+  <dialog id="resources-dialog" aria-labelledby="resources-heading">
+    <header class="dialog-heading"><h2 id="resources-heading"></h2><button class="icon-button" data-icon="close" aria-label="Close" data-close-dialog></button></header>
+    <div class="dialog-body">
+      <div class="resource-tools">
+        <input type="search" id="resource-search" placeholder="Search titles, links and notes" aria-label="Search resources">
+        <button class="primary" id="add-resource"><span data-icon="plus"></span>Add resource</button>
+      </div>
+      <p class="muted">Encrypted on this device. Opening an article visits its website in your browser.</p>
+      <div id="resource-list"></div>
+      <p class="form-error" role="alert" hidden></p>
+    </div>
+  </dialog>
+  <dialog id="resource-dialog" aria-labelledby="resource-heading">
+    <form id="resource-form" autocomplete="off">
+      <header class="dialog-heading"><h2 id="resource-heading"></h2><button type="button" class="icon-button" data-icon="close" aria-label="Close" data-close-dialog></button></header>
+      <div class="dialog-body">
+        <label>Title<input name="title" maxlength="180" required autofocus></label>
+        <label>Article or reference link<input name="url" type="url" placeholder="https://" maxlength="2048"></label>
+        <label>Research notes<textarea name="notes" rows="7" maxlength="100000" placeholder="Write a note or paste article text to read offline…"></textarea></label>
+        <label id="resource-upload">Attach a file<input type="file" name="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.gif,.webp">
+          <span class="muted">PDF, DOCX, TXT, Markdown, PNG, JPEG, GIF or WebP · Up to 10 MiB</span>
+          <span class="muted">Each attachment counts towards the 64 MiB workspace backup limit.</span>
+        </label>
+        <button class="quiet" type="button" data-transfer="resource-download"><span data-icon="download"></span><span id="resource-file"></span></button>
+        <label id="resource-signed"><input name="signed" type="checkbox">Signed consent form</label>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button id="delete-resource" class="text-button" type="button">Delete resource</button><button class="quiet" type="button" data-close-dialog>Cancel</button><button class="primary">Save resource</button></footer>
+    </form>
+  </dialog>
   <dialog id="transfer-dialog"><form id="transfer-form">
     <header class="dialog-heading"><h2 id="transfer-title"></h2></header>
     <div class="dialog-body">
@@ -264,7 +362,7 @@
       <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
       <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
       <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
-      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace all clients, appointments, payments, notes, tasks and preferences on this device.</span></label>
+      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace clients, appointments, payments, notes, templates, resources, tasks and preferences, and restore the therapist profile if included.</span></label>
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>
@@ -350,7 +448,7 @@
       <header class="dialog-heading"><h2 id="delete-profile-title">Delete this profile?</h2></header>
       <div class="dialog-body">
         <strong id="delete-profile-target"></strong>
-        <p id="delete-profile-warning">This permanently deletes the profile, photo, treatment plan, all appointments, session notes and payment records from this workspace. Payment summaries will exclude this client.</p>
+        <p id="delete-profile-warning">This permanently deletes the profile, photo, treatment plan, templates, resources, signed forms, appointments, session notes and payments from this workspace. Payment summaries will exclude this client.</p>
         <p class="muted">This can’t be undone. Existing backups and exported files stay unchanged.</p>
         <p class="form-error" role="alert" hidden></p>
       </div>

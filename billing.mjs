@@ -21,7 +21,7 @@ function windowsProtection(bytes, protect) {
     if (protect ? result.length <= 32 : result.length !== 32) throw new Error();
     return result;
   } catch {
-    throw new Error('Windows could not unlock billing. Use the original Windows account or restore an encrypted backup.');
+    throw new Error('Windows could not unlock encrypted data. Use the original Windows account or restore an encrypted backup.');
   }
 }
 
@@ -51,7 +51,7 @@ export function billingVault(db, inMemory) {
       try {
         return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString());
       } catch {
-        throw new Error('A billing record could not be verified.');
+        throw new Error('An encrypted record could not be verified.');
       }
     },
     clear() { key?.fill(0); key = undefined; }

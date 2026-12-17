@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openStore } from './store.mjs';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
-import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan, printPayments } from './transfer.mjs';
+import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan, printPayments, printTemplate } from './transfer.mjs';
 import { localDay, paymentReport } from './ui/payment-report.js';
 import { startDesktopAlerts } from './desktop-alerts.mjs';
 
@@ -23,6 +23,8 @@ const assets = new Map([
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
+  ['practice.js', ['practice.js', 'text/javascript; charset=utf-8']],
+  ['practice.css', ['practice.css', 'text/css; charset=utf-8']],
   ['payments.js', ['payments.js', 'text/javascript; charset=utf-8']],
   ['payment-report.js', ['payment-report.js', 'text/javascript; charset=utf-8']],
   ['payments.css', ['payments.css', 'text/css; charset=utf-8']],
@@ -123,8 +125,8 @@ const server = createServer(async (request, response) => {
   const path = request.url.slice(base.length + 1);
   const method = request.method;
   const locked = () => send(401, { error: 'The workspace is locked.' });
-  const protectedBody = async handle => {
-    const body = await readBody(request);
+  const protectedBody = async (handle,limit) => {
+    const body = await readBody(request,limit);
     const active = access.getSession(request);
     if (!active) return locked();
     return handle(body, active);
@@ -150,7 +152,28 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
-    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore'].includes(path)) {
+    const clientFor = body => {
+      const client = store.getClientProfile(field(body.clientId,88,true));
+      if (!client) throw new Error('Choose a client first.');
+      return client;
+    };
+    if (path === 'api/therapist') {
+      if (method === 'GET') return send(200,store.library.therapist());
+      if (method === 'PUT') return await protectedBody(async ({profile,password})=>{
+        if (password) {
+          if (!profile || store.getPassword()) throw new Error('Reload the workspace and try again.');
+          if (!await access.updatePassword(request,response,password,profile)) return locked();
+        } else store.library.saveProfile(profile);
+        send(200,{});
+      });
+    }
+    if (method === 'POST' && path === 'api/templates') return await protectedBody(body=>{
+      if (!['read','save','reset'].includes(body.action)) throw new Error('Invalid template action.');
+      send(200,store.library.document(clientFor(body),body.kind,body.action,body.source));
+    });
+    if (method === 'POST' && path === 'api/resources') return await protectedBody(body=>
+      send(200,store.library.resources(clientFor(body).id,body)),15_000_000);
+    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore','api/template-pdf','api/resource-download'].includes(path)) {
       const active = access.getSession(request);
       let limit = 4096;
       if (path === 'api/restore') limit = Math.ceil(backupLimit * 4 / 3) + 8192;
@@ -166,10 +189,19 @@ const server = createServer(async (request, response) => {
         return send(200,{});
       }
       if (path === 'api/backup') {
+        if (store.library.fileBytes() > backupLimit) throw new Error('Attachments alone exceed the 64 MiB backup limit. No backup was created.');
         const backup=store.backup();
         backup.reminders.lastBackup=localDay();
         bytes = await encryptBackup(backup,body.passphrase);
         filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
+      } else if (path === 'api/template-pdf') {
+        const client = clientFor(body);
+        const doc = store.library.document(client,body.kind,'print');
+        const title = body.kind === 'email' ? 'Welcome Email' : 'Client Consent Form';
+        bytes = await printTemplate(title,doc.html,store.getAppearance().font);
+        filename = clientFilename(client.name)+' '+title+'.pdf';
+      } else if (path === 'api/resource-download') {
+        ({bytes,filename} = store.library.download(clientFor(body).id,field(body.id,36,true)));
       } else if (path === 'api/payments-pdf') {
         const report = paymentReport(store.paymentData(),body.month,body.currency);
         bytes = await printPayments(report,store.getAppearance().font);

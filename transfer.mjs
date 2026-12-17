@@ -173,6 +173,23 @@ export function printPayments(r, font = defaultFont) {
   `);
 }
 
+export function printTemplate(title, html, font=defaultFont) {
+  return printDocument(title,html,font,`
+    @page { size: A4; margin: 18mm; }
+    body { font-size: 11pt; line-height: 1.5; overflow-wrap: anywhere; }
+    body:has(table) { font-size: 10.5pt; line-height: 1.45; }
+    h1 { font-size: 20pt; border-bottom: 1pt solid #75668b; padding-bottom: 8pt; }
+    h2 { font-size: 13pt; color: #544966; margin-bottom: 4pt; }
+    div, li { white-space: pre-wrap; orphans: 2; widows: 2; }
+    li { margin-left: 16pt; }
+    .space { height: 9pt; }
+    div:has(+ .space + table), .space:has(+ table) { break-after: avoid; }
+    table { break-inside: avoid; break-before: avoid; width: 100%; table-layout: fixed; border-collapse: collapse; }
+    td { border: .7pt solid #97929e; padding: 9pt; height: 20pt; }
+    tr:nth-child(2) td { height: 38pt; }
+  `);
+}
+
 async function printDocument(title, body, font, styles = '') {
   const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
     .filter(Boolean).map(root => join(root,'Microsoft','Edge','Application','msedge.exe')).find(existsSync);
