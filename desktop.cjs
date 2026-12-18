@@ -1,29 +1,16 @@
 const {app,BrowserWindow,ipcMain,powerMonitor,session,shell,clipboard,dialog}=require('electron');
 const {join}=require('node:path');
-const {createHash}=require('node:crypto');
+const protectedClipboard=require('./clipboard.cjs')(clipboard);
 
 app.setName('Wallflower');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('host-resolver-rules','MAP localhost 127.0.0.1');
 app.commandLine.appendSwitch('disable-component-update');
-let win,options,url,clearTimer,copied,locking=false;
-function fingerprint() {
-  return createHash('sha256').update(clipboard.readText()).digest('hex');
-}
-function clearCopy() {
-  clearTimeout(clearTimer);
-  if (copied && copied===fingerprint()) clipboard.clear();
-  copied=null;
-}
-function watchCopy() {
-  clearTimeout(clearTimer);
-  copied=options.clipboard && clipboard.readText() ? fingerprint() : null;
-  if (copied) clearTimer=setTimeout(clearCopy,options.clipboard*1000);
-}
+let win,options,url,locking=false;
 function lock() {
   if (!win || locking) return;
   locking=true;
-  clearCopy();
+  protectedClipboard.clear();
   win.setOpacity(0);
   process.send('lock');
 }
@@ -51,11 +38,11 @@ function open() {
     }
     return {action:'deny'};
   });
-  ipcMain.on('clipboard',(event,text)=>{
-    if (event.senderFrame!==contents.mainFrame || !event.senderFrame.url.startsWith(url) || locking) return;
-    if (typeof text==='string') {clipboard.writeText(text);watchCopy();}
-    else if (text===null) clearCopy();
-    else watchCopy();
+  ipcMain.handle('clipboard',(event,text)=>{
+    if (event.senderFrame!==contents.mainFrame || !event.senderFrame.url.startsWith(url) || locking) return false;
+    if (typeof text==='string') return protectedClipboard.copy(text,options.clipboard);
+    if (text===null) return protectedClipboard.clear();
+    return protectedClipboard.watch(options.clipboard);
   });
   contents.on('before-input-event',(event,input)=>{
     if (!input.control || input.alt || input.type!=='keyDown') return;
@@ -76,7 +63,14 @@ function open() {
   win.on('closed',()=>{win=null;app.quit();});
   contents.loadURL(url);
 }
-app.on('before-quit',clearCopy);
+let quitting=false;
+app.on('before-quit',event=>{
+  if (quitting) return;
+  event.preventDefault();
+  quitting=true;
+  Promise.race([protectedClipboard.clear(),new Promise(resolve=>setTimeout(resolve,1500))])
+    .then(()=>app.quit());
+});
 process.on('disconnect',()=>app.quit());
 process.on('message',message=>{
   if (message.quit) return app.quit();

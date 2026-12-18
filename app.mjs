@@ -382,7 +382,7 @@ server.listen(0,'127.0.0.1',async()=>{
     return stop();
   }
   shell=spawn(executable,[fileURLToPath(new URL('./desktop.cjs',import.meta.url))],{
-    windowsHide:true,stdio:['ignore','ignore','ignore','ipc']
+    stdio:['ignore','ignore','ignore','ipc']
   });
   shell.on('message',message=>{
     if (message==='ready') shell.send({url,options:vault.options});
