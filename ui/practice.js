@@ -1,4 +1,4 @@
-export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify }) {
+export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy }) {
   const setup = $('#therapist-dialog'), form = $('#therapist-form'), fields = form.elements;
   function practiceType() {
     const organization = fields.practice.value === 'Organization';
@@ -27,11 +27,11 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
       event.preventDefault();
       submitDialog(form,async ()=>{
         const {next,confirmation,...values} = Object.fromEntries(new FormData(form));
-        const password = createPassword ? {current:'',next,confirmation} : undefined;
-        await api('therapist','PUT',{profile:values,password});
+        const result = createPassword ? await api('setup','POST',{profile:values,next,confirmation})
+          : await api('therapist','PUT',{profile:values});
         form.reset();
         setup.close();
-        if (onComplete) onComplete();
+        if (onComplete) onComplete(result);
         else notify('Therapist profile updated.');
       });
     };
@@ -111,7 +111,7 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
   };
   $('#copy-email').onclick = async ()=>{
     try {
-      await navigator.clipboard.writeText(doc.plain);
+      await copy(doc.plain);
       $('#template-help').textContent = 'Email copied to your clipboard.';
     } catch { showFormError(templates,'Select the email text and use Ctrl+C to copy it.'); }
   };

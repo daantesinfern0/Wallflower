@@ -2,6 +2,8 @@ node_modules/
 
 # Local databases, browser profiles, and exports
 *.sqlite
+*.sqlite.*
+*.keys
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
@@ -13,7 +15,7 @@ window/
 backups/
 exports/
 *.wallflower
-* Session Notes*.pdf
+*.pdf
 *.dump
 *.bak
 

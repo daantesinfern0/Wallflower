@@ -37,8 +37,7 @@ function taskText(text) {
   return text.trim();
 }
 
-export function openStore(filename) {
-  const db = new DatabaseSync(filename);
+export function openStore(filename, db = new DatabaseSync(filename), workspaceKey) {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -78,6 +77,9 @@ export function openStore(filename) {
     CREATE TABLE IF NOT EXISTS workspace_password (
       singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS workspace_security (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), options TEXT NOT NULL
+    );
   `);
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -109,7 +111,7 @@ export function openStore(filename) {
     throw error;
   }
   const putPreference = db.prepare('INSERT OR REPLACE INTO preferences VALUES (?, ?)');
-  const vault = billingVault(db, filename === ':memory:');
+  const vault = billingVault(db, filename === ':memory:', workspaceKey);
   const library = clientLibrary(db,vault,clientSettings);
   const getBill = db.prepare('SELECT sealed FROM billing WHERE appointment_id=?');
   const putBill = db.prepare('INSERT OR REPLACE INTO billing VALUES (?,?)');
@@ -166,7 +168,7 @@ export function openStore(filename) {
       return result;
     } catch (error) {
       db.exec('ROLLBACK');
-      if (filename !== ':memory:') vault.clear();
+      if (filename !== ':memory:' && !workspaceKey) vault.clear();
       throw error;
     }
   };
@@ -177,6 +179,18 @@ export function openStore(filename) {
 
   return {
     getAppearance,
+    protection() {
+      return JSON.parse(db.prepare('SELECT options FROM workspace_security WHERE singleton=1').get()?.options ?? '{}');
+    },
+    setProtection(options) {
+      db.prepare('INSERT OR REPLACE INTO workspace_security VALUES (1,?)').run(JSON.stringify(options));
+    },
+    prepareMigration() {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      const mode = db.prepare('PRAGMA journal_mode = DELETE').get();
+      if (mode.journal_mode !== 'delete') throw new Error('Close any older Wallflower windows first.');
+      db.exec('BEGIN EXCLUSIVE');
+    },
     library,
     reminders,
     paymentData() {
@@ -340,15 +354,16 @@ export function openStore(filename) {
       if (!sessions.length) throw new Error('There are no saved notes to export.');
       return {patient,sessions};
     },
-    backup() {
-      return transaction(() => ({
+    backup(migrating = false) {
+      const snapshot = () => ({
         billing: bills(), clientSettings: clientSettings(), reminders: reminders.backup(), library: library.backup(),
         patients: db.prepare('SELECT * FROM patients').all(),
         treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
         tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
         appointments: db.prepare('SELECT * FROM appointments').all(),
         notes: db.prepare('SELECT * FROM notes').all(), preferences: getAppearance()
-      }));
+      });
+      return migrating ? snapshot() : transaction(snapshot);
     },
     restore(data) {
       const invalid = () => { throw new Error('The backup contains invalid workspace data.'); };

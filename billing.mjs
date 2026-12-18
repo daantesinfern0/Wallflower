@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, hkdfSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -25,9 +25,9 @@ function windowsProtection(bytes, protect) {
   }
 }
 
-export function billingVault(db, inMemory) {
+export function billingVault(db, inMemory, workspaceKey) {
   db.exec('CREATE TABLE IF NOT EXISTS billing_key (singleton INTEGER PRIMARY KEY CHECK(singleton=1), wrapped BLOB NOT NULL)');
-  let key;
+  let key = workspaceKey && Buffer.from(hkdfSync('sha256',workspaceKey,'','wallflower/records/v1',32));
   function getKey() {
     if (key) return key;
     const row = db.prepare('SELECT wrapped FROM billing_key WHERE singleton=1').get();
