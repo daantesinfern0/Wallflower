@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { openStore } from './store.mjs';
+import { openVault } from './vault.mjs';
+import { fileURLToPath } from 'node:url';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
 import { backupLimit, decryptBackup, encryptBackup, printNotes, printTreatmentPlan, printPayments, printTemplate } from './transfer.mjs';
@@ -13,10 +14,16 @@ import { startDesktopAlerts } from './desktop-alerts.mjs';
 
 const dataDir = process.env.WALLFLOWER_DATA_DIR || join(process.env.LOCALAPPDATA || homedir(), 'Wallflower');
 mkdirSync(dataDir, { recursive: true });
-const store = openStore(join(dataDir, 'wallflower.sqlite'));
+const vault = openVault(join(dataDir, 'wallflower.sqlite'));
+const desktop = !process.argv.includes('--no-launch');
+let shell, alerts;
+const configureWindow=()=>shell?.connected && shell.send({options:vault.options});
 const base = '/' + randomBytes(24).toString('hex');
-const access = workspaceAccess(store, base);
-const alerts = startDesktopAlerts(store.reminders);
+const access = workspaceAccess(vault, base,()=>{
+  alerts?.stop();
+  alerts=undefined;
+  configureWindow();
+});
 const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
@@ -25,6 +32,8 @@ const assets = new Map([
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
   ['practice.js', ['practice.js', 'text/javascript; charset=utf-8']],
   ['practice.css', ['practice.css', 'text/css; charset=utf-8']],
+  ['security.js', ['security.js', 'text/javascript; charset=utf-8']],
+  ['security.css', ['security.css', 'text/css; charset=utf-8']],
   ['payments.js', ['payments.js', 'text/javascript; charset=utf-8']],
   ['payment-report.js', ['payment-report.js', 'text/javascript; charset=utf-8']],
   ['payments.css', ['payments.css', 'text/css; charset=utf-8']],
@@ -118,7 +127,9 @@ const server = createServer(async (request, response) => {
     response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     response.end(JSON.stringify(value));
   };
-  if (request.headers.host !== `127.0.0.1:${server.address().port}` || !request.url?.startsWith(base + '/')) {
+  const host=(desktop?'localhost':'127.0.0.1')+':'+server.address().port;
+  if (request.headers.host !== host || !request.url?.startsWith(base + '/') ||
+      (request.headers.origin && request.headers.origin!=='http://'+host)) {
     send(404, { error: 'Page unavailable.' });
     return;
   }
@@ -126,9 +137,10 @@ const server = createServer(async (request, response) => {
   const method = request.method;
   const locked = () => send(401, { error: 'The workspace is locked.' });
   const protectedBody = async (handle,limit) => {
+    const before=access.getSession(request);
     const body = await readBody(request,limit);
     const active = access.getSession(request);
-    if (!active) return locked();
+    if (!active || active!==before) return locked();
     return handle(body, active);
   };
   try {
@@ -139,12 +151,15 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (method === 'GET' && path === 'api/security') {
-      return send(200, { ...access.status(request), appearance: store.getAppearance() });
+      return send(200, { ...access.status(request),desktop });
     }
-    if (method === 'POST' && path === 'api/unlock') {
-      const { password } = await readBody(request);
-      const status=await access.unlock(password, response);
-      alerts.start();
+    if (method === 'POST' && ['api/setup','api/unlock','api/recover','api/hello'].includes(path)) {
+      const status=await access.enter(path.slice(4),await readBody(request,32000),response);
+      if (status.unlocked) {
+        alerts=startDesktopAlerts(vault.store.reminders);
+        alerts.start();
+        configureWindow();
+      }
       return send(200,status);
     }
     if (method === 'POST' && path === 'api/lock') {
@@ -152,6 +167,19 @@ const server = createServer(async (request, response) => {
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
+    const store=vault.store;
+    if (method==='PUT' && path==='api/protection') return await protectedBody((body,active)=>{
+      vault.configure(body);
+      access.activity(active,0);
+      configureWindow();
+      send(200,access.status(request));
+    });
+    if (method==='PUT' && ['api/password','api/rotate','api/hello'].includes(path)) {
+      return await protectedBody(async body=>{
+        const result=await access.manage(request,response,path.slice(4),body);
+        return result ? send(200,result) : locked();
+      });
+    }
     const clientFor = body => {
       const client = store.getClientProfile(field(body.clientId,88,true));
       if (!client) throw new Error('Choose a client first.');
@@ -159,11 +187,8 @@ const server = createServer(async (request, response) => {
     };
     if (path === 'api/therapist') {
       if (method === 'GET') return send(200,store.library.therapist());
-      if (method === 'PUT') return await protectedBody(async ({profile,password})=>{
-        if (password) {
-          if (!profile || store.getPassword()) throw new Error('Reload the workspace and try again.');
-          if (!await access.updatePassword(request,response,password,profile)) return locked();
-        } else store.library.saveProfile(profile);
+      if (method === 'PUT') return await protectedBody(({profile})=>{
+        store.library.saveProfile(profile);
         send(200,{});
       });
     }
@@ -179,6 +204,7 @@ const server = createServer(async (request, response) => {
       if (path === 'api/restore') limit = Math.ceil(backupLimit * 4 / 3) + 8192;
       if (path === 'api/plan-pdf') limit = 2_000_000;
       const body = await readBody(request, limit);
+      if (access.getSession(request)!==active) return locked();
       if (!await access.authorizeTransfer(request, body.password)) return locked();
       let bytes, filename;
       if (path === 'api/restore') {
@@ -186,6 +212,7 @@ const server = createServer(async (request, response) => {
         const data = await decryptBackup(Buffer.from(body.file,'base64'),body.passphrase);
         if (access.getSession(request) !== active) return locked();
         store.restore(data);
+        vault.appearance();
         return send(200,{});
       }
       if (path === 'api/backup') {
@@ -229,12 +256,6 @@ const server = createServer(async (request, response) => {
       return await protectedBody(({ ageMs }, active) => {
         access.activity(active, ageMs);
         send(200, {});
-      });
-    }
-    if (method === 'PUT' && path === 'api/password') {
-      return await protectedBody(async body => {
-        if (!await access.updatePassword(request, response, body)) return locked();
-        send(200, { hasPassword: Boolean(store.getPassword()) });
       });
     }
     if (method === 'GET' && path === 'api/state') {
@@ -338,42 +359,49 @@ const server = createServer(async (request, response) => {
         }
         if (calendarTasks !== undefined && !['on', 'off'].includes(calendarTasks)) throw new Error('Invalid calendar setting.');
         store.savePreferences(theme, accent, calendarTasks, font);
+        vault.appearance();
         send(200, {});
       });
     }
     send(404, { error: 'Page unavailable.' });
   } catch (error) {
-    const databaseError = error.code?.startsWith('ERR_SQLITE');
+    const databaseError = /^(ERR_)?SQLITE/.test(error.code);
     const message = databaseError
       ? (String(error.message).includes('patients.id') ? 'That client ID is already in use.' : 'The local database could not save this change.')
-      : error.message;
+      : error.code || error instanceof SyntaxError || error instanceof TypeError ? 'This operation could not be completed. Check your input and local storage.' : error.message;
     send(400, { error: message });
   }
 });
 
-server.listen(0, '127.0.0.1', () => {
-  const url = `http://127.0.0.1:${server.address().port}${base}/`;
-  console.log(`Wallflower is running. Keep this window open while you work.\n${url}`);
-  if (process.argv.includes('--no-launch')) return;
-  const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
-    .filter(Boolean).map(root => join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(existsSync);
-  if (!edge) {
-    console.log('Open the address above in a local browser.');
-    return;
+server.listen(0,'127.0.0.1',async()=>{
+  const url='http://'+(desktop?'localhost':'127.0.0.1')+':'+server.address().port+base+'/';
+  if (!desktop) return console.log(url);
+  const executable=join(fileURLToPath(new URL('.',import.meta.url)),'node_modules','electron','dist','electron.exe');
+  if (!existsSync(executable)) {
+    console.error('Install the desktop runtime first using node node_modules/electron/install.js');
+    return stop();
   }
-  try {
-    const window = spawn(edge, ['--app=' + url, '--no-first-run', '--disable-background-networking',
-      '--user-data-dir=' + join(dataDir, 'window')], { detached: true, windowsHide: true, stdio: 'ignore' });
-    window.on('error', () => console.log('Open the address above in a local browser.'));
-    window.unref();
-  } catch {
-    console.log('Open the address above in a local browser.');
-  }
+  shell=spawn(executable,[fileURLToPath(new URL('./desktop.cjs',import.meta.url))],{
+    windowsHide:true,stdio:['ignore','ignore','ignore','ipc']
+  });
+  shell.on('message',message=>{
+    if (message==='ready') shell.send({url,options:vault.options});
+    if (message==='lock') {
+      access.forceLock();
+      if (shell.connected) shell.send({locked:true});
+    }
+  });
+  shell.once('error',stop);
+  shell.once('exit',stop);
 });
 
+let stopping=false;
 function stop() {
-  alerts.stop();
-  server.close(() => store.close());
+  if (stopping) return;
+  stopping=true;
+  access.forceLock();
+  if (shell?.connected) shell.send({quit:true});
+  server.close(()=>vault.close());
 }
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+process.on('SIGINT',stop);
+process.on('SIGTERM',stop);

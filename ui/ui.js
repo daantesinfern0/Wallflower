@@ -3,6 +3,7 @@ import { cleanNote, createNoteEditor } from './editor.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
 import { createPractice } from './practice.js';
+import { createProtection, copyText } from './security.js';
 import { createPayments } from './payments.js';
 import { createNotifications } from './notifications.js';
 import { localDay } from './payment-report.js';
@@ -10,6 +11,8 @@ import { defaultFont, fontPairs, isFont } from './fonts.js';
 import { amount, parseFee, currencies, money } from './money.js';
 
 const icons = {
+  lock: '<rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM9 12l2 2 4-5"/>',
   bell: '<path d="M4 17h16c-3-3-2-5-2-8a6 6 0 0 0-12 0c0 3 1 5-2 8M10 20q2 3 4 0"/>',
   unread: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
@@ -107,7 +110,7 @@ let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
 const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }));
-const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify });
+const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy:copyText });
 const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
@@ -621,7 +624,7 @@ async function flushNote() {
 }
 
 window.addEventListener('beforeunload', event => {
-  if (workspaceOpen && noteRevision !== savedRevision) event.preventDefault();
+  if (workspaceOpen && !locking && noteRevision !== savedRevision) event.preventDefault();
 });
 $('#save-note').addEventListener('click', () => {
   if (!noteRevision && (planClientId || !currentSession.note_updated)) markDirty();
@@ -1023,8 +1026,6 @@ systemTheme.addEventListener('change', () => applyPreferences(settings.elements.
 
 const lockScreen = $('#lock-screen');
 const unlockForm = $('#unlock-form');
-const passwordDialog = $('#password-dialog');
-const passwordForm = $('#password-form');
 const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode, statement;
@@ -1040,10 +1041,6 @@ const transferTitles = {
 };
 for (const button of $$('[data-transfer]')) {
   button.addEventListener('click', async () => {
-    if (!security.hasPassword) {
-      openPasswordDialog();
-      return;
-    }
     if (!await flushNote()) return;
     transferMode = button.dataset.transfer;
     statement = transferMode === 'payments-pdf' ? payments.selection() : null;
@@ -1106,54 +1103,18 @@ transferForm.addEventListener('submit', event => {
   });
 });
 const pulseDelay = 10000;
-let removingPassword = false;
-
-function renderSecuritySettings() {
-  $('#manage-password').textContent = security.hasPassword ? 'Change password' : 'Set password';
-  $('#remove-password').hidden = !security.hasPassword;
-  $('#password-state').textContent = security.hasPassword
-    ? 'A password is required to open this workspace.'
-    : 'Set a password to require it at launch and when unlocking.';
-}
-
-function openPasswordDialog(remove = false) {
-  removingPassword = remove;
-  passwordForm.reset();
-  showFormError(passwordForm);
-  $('#password-heading').textContent = remove ? 'Remove password' : security.hasPassword ? 'Change password' : 'Set password';
-  $('#current-password-field').hidden = !security.hasPassword;
-  passwordForm.elements.current.required = security.hasPassword;
-  for (const [name, field] of [['next', '#new-password-field'], ['confirmation', '#confirm-password-field']]) {
-    $(field).hidden = remove;
-    passwordForm.elements[name].required = !remove;
+const protection=createProtection({$,api,submitDialog,notify,getStatus:()=>security,unlock,
+  isOpen:()=>workspaceOpen && !locking,lock:()=>lockWorkspace(true).catch(()=>{}),
+  setStatus(value) {
+    security=value;
+    lastActivity=lastPulse=security.activeAt;
+    checkIdle();
   }
-  $('#password-help').textContent = remove
-    ? 'You’ll be able to launch and unlock Wallflower without entering a password.'
-    : 'Use at least 8 characters. You’ll enter this password each time you launch or unlock Wallflower.';
-  $('#save-password').textContent = remove ? 'Remove password' : 'Save password';
-  passwordDialog.showModal();
-}
-
-$('#manage-password').addEventListener('click', () => openPasswordDialog());
-$('#remove-password').addEventListener('click', () => openPasswordDialog(true));
-passwordForm.addEventListener('submit', event => {
-  event.preventDefault();
-  submitDialog(passwordForm, async () => {
-    const fields = passwordForm.elements;
-    const result = await api('password', 'PUT', {
-      current: fields.current.value,
-      next: removingPassword ? '' : fields.next.value,
-      confirmation: removingPassword ? '' : fields.confirmation.value
-    });
-    security.hasPassword = result.hasPassword;
-    passwordForm.reset();
-    passwordDialog.close();
-    renderSecuritySettings();
-    notify(result.hasPassword ? 'Password saved.' : 'Password removed.');
-  });
 });
 
 function hideWorkspace() {
+  window.wallflower?.clear();
+  if ($('#alert-drawer').matches(':popover-open')) $('#alert-drawer').hidePopover();
   notifications.stop();
   $('.workspace').hidden = true;
   $('.app-header').hidden = true;
@@ -1166,7 +1127,7 @@ function reloadLocked() {
   workspaceOpen = false;
   clearTimeout(idleTimer);
   clearTimeout(pulseTimer);
-  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id, planClientId }));
+  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id }));
   hideWorkspace();
   history.replaceState(null, '', '#locked');
   location.reload();
@@ -1175,14 +1136,10 @@ function reloadLocked() {
 async function lockWorkspace(flush = false) {
   if (!workspaceOpen || locking) return;
   locking = true;
-  if (flush && !(await flushNote())) {
-    locking = false;
-    return;
-  }
+  const pending=flush ? flushNote() : Promise.resolve();
   hideWorkspace();
   try {
-    await settingsQueue;
-    await notifications.flush();
+    await Promise.allSettled([pending,settingsQueue,notifications.flush(),...taskPanels.map(panel=>panel.flush())]);
     await api('lock', 'POST');
   } finally {
     reloadLocked();
@@ -1227,10 +1184,7 @@ $('#lock-now').addEventListener('click', () => lockWorkspace(true).catch(() => {
 function showLockScreen() {
   lockScreen.hidden = false;
   unlockForm.reset();
-  $('#unlock-password-field').hidden = !security.hasPassword;
-  unlockForm.elements.password.required = security.hasPassword;
-  unlockForm.querySelector('button').textContent = security.hasPassword ? 'Unlock' : 'Continue';
-  (security.hasPassword ? unlockForm.elements.password : unlockForm.querySelector('button')).focus();
+  if (!unlockForm.hidden) unlockForm.elements.password.focus();
 }
 
 async function openWorkspace() {
@@ -1239,7 +1193,7 @@ async function openWorkspace() {
     workspaceOpen = true;
     lastActivity = lastPulse = security.activeAt;
     checkIdle();
-    practice.setup(!security.hasPassword,()=>{
+    practice.setup(false,()=>{
       history.replaceState(null,'',location.pathname);
       location.reload();
     });
@@ -1250,7 +1204,7 @@ async function openWorkspace() {
   settings.elements.defaultFee.value = amount(data.clientSettings.fee,data.clientSettings.currency);
   showPrivacy();
   loadAppearance(data.preferences);
-  renderSecuritySettings();
+  protection.render();
   let resume;
   if (location.hash === '#locked') {
     resume = JSON.parse(sessionStorage.getItem('wallflower-resume') ?? 'null');
@@ -1270,13 +1224,14 @@ async function openWorkspace() {
   checkIdle();
 }
 
+async function unlock(route,body) {
+  security = await api(route,'POST',body);
+  unlockForm.reset();
+  await openWorkspace();
+}
 unlockForm.addEventListener('submit', event => {
   event.preventDefault();
-  submitDialog(unlockForm, async () => {
-    security = await api('unlock', 'POST', { password: unlockForm.elements.password.value });
-    unlockForm.reset();
-    await openWorkspace();
-  });
+  submitDialog(unlockForm,()=>unlock('unlock',{password:unlockForm.elements.password.value}));
 });
 
 document.addEventListener('click', event => {
@@ -1340,6 +1295,7 @@ $('#pinned-plan').addEventListener('click', () => navigate('notes', undefined, p
 
 try {
   security = await api('security');
+  protection.start(security);
   loadAppearance(security.appearance);
   const font = fontPairs.find(pair => pair.id === settings.elements.font.value);
   await Promise.allSettled([
@@ -1352,10 +1308,8 @@ try {
     security.unlocked = false;
   }
   if (security.unlocked) await openWorkspace();
-  else if (!security.hasPassword && location.hash !== '#locked') {
-    security = await api('unlock', 'POST', { password: '' });
-    await openWorkspace();
-  } else {
+  else if (security.setup==='new') practice.setup(true,protection.finish);
+  else {
     showLockScreen();
   }
 } catch (error) {

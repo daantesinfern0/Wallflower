@@ -1,0 +1,18 @@
+#protection-form { display:grid; gap:12px; margin-block:8px; }
+#protection-form label, .dialog-body .key-ack { display:flex; gap:10px; align-items:center; font-size:14px; }
+#protection-form select { margin-left:auto; min-width:146px; padding:7px; background:var(--panel); }
+#protection-form input, .dialog-body .key-ack input { width:16px; height:16px; accent-color:var(--tone); margin:0; }
+#quick-lock,#shield-now { color:var(--muted); border-color:transparent; }
+.secret-entry { display:flex; align-items:center; gap:5px; min-width:0; }
+.secret-entry input { flex:1; }
+.secret-entry button { font-weight:500; min-width:48px; }
+.password-meter:empty { display:none; }
+#unlock-form label { min-width:0; }
+#lock-guidance,#recovery-dialog p,#desktop-help,#hello-help { line-height:1.55; }
+#recovery-dialog .dialog-body { gap:18px; padding:22px; }
+#recovery-code { font:600 16px/1.8 monospace; word-break:break-all; padding:18px; border-radius:10px; background:var(--soft); user-select:all; }
+#screen-shield[open] { display:grid; justify-items:center; width:fit-content; padding:35px; gap:15px; }
+#screen-shield::backdrop { background:var(--background); }
+#screen-shield .brand-icon { width:48px; height:48px; }
+#screen-shield svg { width:29px; height:29px; }
+body:has(#screen-shield[open]) > :not(#screen-shield) { visibility:hidden; }

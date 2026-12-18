@@ -4,6 +4,15 @@
   "private": true,
   "description": "Offline therapy workspace prototype for Windows",
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node app.mjs" }
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "scripts": {
+    "start": "node app.mjs",
+    "setup-desktop": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.2.0",
+    "electron": "45.8.2"
+  }
 }
