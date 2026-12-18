@@ -1,6 +1,6 @@
 export async function copyText(text) {
-  if (window.wallflower) window.wallflower.copy(text);
-  else await navigator.clipboard.writeText(text);
+  if (!window.wallflower) return navigator.clipboard.writeText(text);
+  if (!await window.wallflower.copy(text)) throw new Error('Could not copy to the clipboard.');
 }
 
 function encode(bytes) {

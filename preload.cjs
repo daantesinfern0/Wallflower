@@ -1,10 +1,11 @@
 const {contextBridge,ipcRenderer}=require('electron');
 
+const requestClipboard=text=>ipcRenderer.invoke('clipboard',text).catch(()=>false);
 contextBridge.exposeInMainWorld('wallflower',{
-  copy:text=>{ if (typeof text==='string') ipcRenderer.send('clipboard',text); },
-  clear:()=>ipcRenderer.send('clipboard',null)
+  copy:text=>typeof text==='string' && requestClipboard(text),
+  clear:()=>requestClipboard(null)
 });
 for (const event of ['copy','cut']) window.addEventListener(event,()=>{
-  setTimeout(()=>ipcRenderer.send('clipboard'),0);
+  setTimeout(()=>requestClipboard(),0);
 },true);
 ipcRenderer.on('shortcut',(_,action)=>window.dispatchEvent(new CustomEvent('workspace-'+action)));
