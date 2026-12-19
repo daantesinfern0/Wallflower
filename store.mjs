@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { clientLibrary } from './library.mjs';
+import { safetyStore } from './safety.mjs';
 import { billingVault } from './billing.mjs';
 import { deadlineValue, reminderStore } from './reminders.mjs';
 import { isFont } from './ui/fonts.js';
@@ -41,6 +42,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
     PRAGMA busy_timeout = 3000;
     CREATE TABLE IF NOT EXISTS patients (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL,
@@ -144,7 +146,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font')");
-  const reminders=reminderStore(db,bills);
+  const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure);
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
@@ -153,14 +155,12 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
   function clientValues(p, archived = '') {
     return [p.name,p.contact,p.details,p.photo,p.pronouns,p.age,p.concerns,p.source ?? '',new Date().toISOString(),archived];
   }
+  const safety=safetyStore(db,transaction,library,vault);
   const addAppointment = db.prepare(`
-    INSERT INTO appointments(patient_id,title,day,start,end,summary,session_type,mode) VALUES (?,?,?,?,?,?,?,?)
+    INSERT INTO appointments(id,patient_id,title,day,start,end,summary,session_type,mode)
+    VALUES (max(coalesce((SELECT max(id) FROM appointments),0),coalesce((SELECT max(target) FROM bin),0))+1,?,?,?,?,?,?,?,?)
   `);
-  const saveNote = db.prepare(`
-    INSERT INTO notes VALUES (?,?,?,?) ON CONFLICT(appointment_id) DO UPDATE SET
-      html=excluded.html, preview=excluded.preview, updated=excluded.updated
-  `);
-  const transaction = work => {
+  function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const result = work();
@@ -178,6 +178,15 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
   }
 
   return {
+    safety,
+    checkIntegrity() {
+      if (db.prepare('PRAGMA integrity_check(1)').get().integrity_check!=='ok' ||
+          db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace integrity check failed.');
+    },
+    readSnapshot(work) {
+      db.exec('BEGIN');
+      try { return work(); } finally { db.exec('ROLLBACK'); }
+    },
     getAppearance,
     protection() {
       return JSON.parse(db.prepare('SELECT options FROM workspace_security WHERE singleton=1').get()?.options ?? '{}');
@@ -208,8 +217,9 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       addPatient.run(client.newId, ...clientValues(client));
       return client.newId;
     },
-    deleteClient(id, updated) {
+    deleteClient(id, updated, recycle=false) {
       transaction(() => {
+        if (recycle) safety.removeClient(id);
         db.prepare('DELETE FROM notes WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id=?)').run(id);
         db.prepare('DELETE FROM appointments WHERE patient_id=?').run(id);
         if (!db.prepare('DELETE FROM patients WHERE id=? AND updated=?').run(id,updated).changes) {
@@ -226,6 +236,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         }
         if (id !== newId) {
           library.renamed(id,newId);
+          safety.renamed(id,newId);
           db.prepare('UPDATE appointments SET patient_id=? WHERE patient_id=?').run(newId,id);
           db.prepare('UPDATE treatment_plans SET client_id=? WHERE client_id=?').run(newId,id);
         }
@@ -340,11 +351,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     getPlan(clientId) {
       return db.prepare('SELECT html, updated FROM treatment_plans WHERE client_id=?').get(clientId) ?? null;
     },
-    savePlan(clientId, html) {
-      const updated = new Date().toISOString();
-      db.prepare('INSERT INTO treatment_plans VALUES (?,?,?) ON CONFLICT(client_id) DO UPDATE SET html=excluded.html, updated=excluded.updated')
-        .run(clientId, html, updated);
-      return { updated };
+    savePlan(clientId, html, checkpoint) {
+      return safety.save(clientId,0,html,'',checkpoint);
     },
     exportNotes(id, history) {
       const patient = db.prepare('SELECT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.id=?').get(id);
@@ -354,18 +362,21 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       if (!sessions.length) throw new Error('There are no saved notes to export.');
       return {patient,sessions};
     },
-    backup(migrating = false) {
+    backup(migrating = false,stream=false) {
+      function* payments() {
+        for (const {appointment_id,sealed} of db.prepare('SELECT * FROM billing').iterate())
+          yield {appointment_id,...vault.open(appointment_id,sealed)};
+      }
+      const rows=table=>db.prepare('SELECT * FROM '+table+' ORDER BY rowid')[stream?'iterate':'all']();
       const snapshot = () => ({
-        billing: bills(), clientSettings: clientSettings(), reminders: reminders.backup(), library: library.backup(),
-        patients: db.prepare('SELECT * FROM patients').all(),
-        treatment_plans: db.prepare('SELECT * FROM treatment_plans').all(),
-        tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
-        appointments: db.prepare('SELECT * FROM appointments').all(),
-        notes: db.prepare('SELECT * FROM notes').all(), preferences: getAppearance()
+        billing:stream?payments():bills(),clientSettings:clientSettings(),reminders:reminders.backup(),library:library.backup(stream),
+        patients:rows('patients'),treatment_plans:rows('treatment_plans'),tasks:rows('tasks'),
+        appointments:rows('appointments'),notes:rows('notes'),preferences:getAppearance(),
+        retention:safety.retention(),note_versions:rows('note_versions'),bin:rows('bin'),bin_records:rows('bin_records')
       });
       return migrating ? snapshot() : transaction(snapshot);
     },
-    restore(data) {
+    restore(data,stream=false,finish) {
       const invalid = () => { throw new Error('The backup contains invalid workspace data.'); };
       const schema = {
         patients: ['id','name','contact','details','photo','pronouns','age','concerns','source','updated','archived'],
@@ -383,9 +394,9 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
               k === 'calendarTasks' && ['on', 'off'].includes(v))) invalid();
       }
       transaction(() => {
-        db.exec('DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
+        db.exec('DELETE FROM bin; DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
         if (data.tasks !== undefined) {
-          if (!Array.isArray(data.tasks)) invalid();
+          if (!stream && !Array.isArray(data.tasks)) invalid();
           const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position,completed_on,completed_at,deadline) VALUES (?,?,?,?,?,?,?,?,?)');
           for (const task of data.tasks) {
             if (!Number.isSafeInteger(task?.id) || task.id < 1 || ![0, 1].includes(task.done)) invalid();
@@ -404,7 +415,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         }
         for (const [table, cols] of Object.entries(schema)) {
           if (table === 'treatment_plans' && data[table] === undefined) continue;
-          if (!Array.isArray(data[table])) invalid();
+          if (!stream && !Array.isArray(data[table])) invalid();
           const insert = db.prepare('INSERT INTO '+table+' ('+cols.join(',')+') VALUES ('+cols.map(()=>'?').join(',')+')');
           for (const record of data[table]) {
             const row = table === 'patients' ? { pronouns: '', age: '', concerns: '', source:'', updated:'', archived:'', ...record } :
@@ -419,10 +430,10 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         }
         for (const [k,v] of Object.entries(preferences)) putPreference.run(k,v);
         reminders.restore(data.reminders);
-        library.restore(data.library);
+        library.restore(data.library,stream);
         if (data.clientSettings !== undefined) saveSettings(data.clientSettings);
         if (data.billing !== undefined) {
-          if (!Array.isArray(data.billing)) invalid();
+          if (!stream && !Array.isArray(data.billing)) invalid();
           const insert = db.prepare('INSERT INTO billing VALUES (?,?)');
           for (const bill of data.billing) {
             const id = bill?.appointment_id;
@@ -430,6 +441,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
             insert.run(id, vault.seal(id,validateBill(bill)));
           }
         }
+        safety.restore(data);
+        finish?.();
       });
     },
     snapshot() {
@@ -476,7 +489,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         return id;
       });
     },
-    cancelAppointment(id) {
+    cancelAppointment(id,recycle=false) {
+      if (recycle) return transaction(()=>{safety.cancel(id);this.cancelAppointment(id);});
       if (db.prepare('UPDATE appointments SET cancelled=1 WHERE id=? AND cancelled=0').run(id).changes !== 1) {
         throw new Error('This appointment is no longer available.');
       }
@@ -506,10 +520,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     getNote(id) {
       return db.prepare('SELECT html, preview, updated FROM notes WHERE appointment_id=?').get(id) ?? null;
     },
-    saveNote(id, html, preview) {
-      const updated = new Date().toISOString();
-      saveNote.run(id, html, preview, updated);
-      return { updated };
+    saveNote(id, html, preview, checkpoint) {
+      return safety.save(null,id,html,preview,checkpoint);
     },
     savePreferences(theme, accent, calendarTasks, font) {
       if (font !== undefined && !isFont(font)) throw new Error('Choose a supported font pairing.');

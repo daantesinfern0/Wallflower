@@ -183,7 +183,7 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
     entry.close();
   }
   $('#delete-resource').onclick = ()=>{
-    if (confirm('Permanently delete this resource and any attached file?'))
+    if (confirm('Move this resource and any attached file to the recycle bin?'))
       submitDialog(resourceForm,()=>change({action:'remove'}));
   };
   resourceForm.onsubmit = event=>{

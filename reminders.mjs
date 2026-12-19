@@ -38,7 +38,7 @@ const snoozeFor = (item,now) => item.kind==='session'
   ? Math.max(0,Math.min(10,Math.ceil((item.stamp-now)/minutes)-1)) : 10;
 const dayNumber = day => Date.parse(day+'T00:00Z')/86400000;
 const identifier = fields => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
-export function buildReminders({visits,tasks,lastBackup,hasData},options,now) {
+export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},options,now) {
   const today = localDay(now), clock = now.toTimeString().slice(0,5);
   const {quietFrom:from,quietTo:to} = options;
   const quiet = options.quiet && (from<to ? clock>=from && clock<to : clock>=from || clock<to);
@@ -99,7 +99,9 @@ export function buildReminders({visits,tasks,lastBackup,hasData},options,now) {
       add('task',[t.id,t.period,today],Date.parse(today+'T'+options.taskTime),extra);
     }
   }
-  if (options.backups && (hasData || visits.length || tasks.length || lastBackup) &&
+  if (options.backups && backupFailure) {
+    add('backupFailure',[backupFailure],backupFailure);
+  } else if (options.backups && (hasData || visits.length || tasks.length || lastBackup) &&
       (!lastBackup || dayNumber(today)-dayNumber(lastBackup)>=options.backupDays)) {
     add('backup',[lastBackup],lastBackup ? Date.parse(lastBackup+'T00:00') : 0,{lastBackup});
   }
@@ -108,7 +110,7 @@ export function buildReminders({visits,tasks,lastBackup,hasData},options,now) {
   return {items, muted:quiet?'Quiet hours':inSession && options.duringSessions?'Session in progress':''};
 }
 
-export function reminderStore(db,bills) {
+export function reminderStore(db,bills,backupFailure=()=>null) {
   db.exec(`CREATE TABLE IF NOT EXISTS reminder_states (
     key TEXT PRIMARY KEY, status TEXT NOT NULL, until INTEGER NOT NULL, delivered INTEGER NOT NULL
   )`);
@@ -152,7 +154,7 @@ export function reminderStore(db,bills) {
     const byId=new Map(!settings.partial && !settings.unpaid && !settings.fees && ![...states.values()].some(retained) ? [] :
       bills().map(b=>[b.appointment_id,b]));
     const sessions=visits.all().map(s=>({...s,bill:byId.get(s.id)}));
-    const input={visits:sessions,tasks:tasks.all(),lastBackup:backupDate(),hasData:hasData.get().present};
+    const input={visits:sessions,tasks:tasks.all(),lastBackup:backupDate(),hasData:hasData.get().present,backupFailure:backupFailure()};
     const {items,muted}=buildReminders(input,settings,now);
     let expiry=Infinity;
     for (const item of items) {

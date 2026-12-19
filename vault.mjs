@@ -65,7 +65,7 @@ function plaintext(file) {
   finally { closeSync(fd); }
   return header.toString('ascii')==='SQLite format 3\0';
 }
-function encryptedStore(file,key,create=false) {
+export function encryptedStore(file,key,create=false) {
   const db=new Database(file,{fileMustExist:!create});
   const raw=Buffer.concat([Buffer.from('raw:bin:'),key]);
   try {
@@ -167,6 +167,10 @@ export function openVault(file) {
   }
   return {
     get store(){return store;},
+    readerCredentials(){
+      if (!key) fail('Unlock the workspace first.');
+      return {file,key:Buffer.from(key)};
+    },
     get ready(){return !!meta;},
     get options(){return {idle:5,minimize:false,capture:!store,clipboard:60,...options};},
     status() {

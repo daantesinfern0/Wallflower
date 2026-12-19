@@ -60,7 +60,7 @@ function open() {
     if (!locking && contents.getURL().startsWith(url)) win.setOpacity(1);
   });
   win.once('ready-to-show',()=>win.show());
-  win.on('closed',()=>{win=null;app.quit();});
+  win.on('closed',()=>{if (process.connected) process.send('closed');win=null;app.quit();});
   contents.loadURL(url);
 }
 let quitting=false;
@@ -73,6 +73,13 @@ app.on('before-quit',event=>{
 });
 process.on('disconnect',()=>app.quit());
 process.on('message',message=>{
+  if (message.picker && win && !locking) {
+    const options=message.kind==='folder'
+      ? {title:'Choose a backup folder',properties:['openDirectory','createDirectory']}
+      : {title:'Choose a Wallflower backup',properties:['openFile'],filters:[{name:'Wallflower',extensions:['wallflower']}]};
+    dialog.showOpenDialog(win,options).then(result=>result.filePaths[0]).catch(()=>undefined)
+      .then(path=>{if (process.connected) process.send({picker:message.picker,path});});
+  }
   if (message.quit) return app.quit();
   if (message.options) {
     options=message.options;

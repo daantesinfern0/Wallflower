@@ -118,6 +118,7 @@
         <div id="note-body" class="note-body" hidden>
           <div class="note-meta">
             <div><h1 id="note-title"></h1><p id="note-date" class="muted"></p></div>
+            <button id="versions" class="quiet compact" title="Compare, restore or remove this document">Versions</button>
             <button id="save-note" class="primary">Save note</button>
             <button class="icon-button" data-transfer="session-pdf" data-icon="download" title="Export session PDF" aria-label="Export session PDF"></button>
             <button class="icon-button" data-transfer="plan-pdf" data-icon="download" title="Export treatment plan PDF" aria-label="Export treatment plan PDF" hidden></button>
@@ -226,8 +227,31 @@
           <p id="settings-status" class="muted" role="status"></p>
         </form>
         <section class="security-settings"><h2>Backup and restore</h2>
-          <p class="muted">Encrypted backups include your therapist profile, template edits and all client resources. The 64 MiB limit applies to the entire backup, including encoded files.</p>
-          <div class="security-actions"><button class="quiet" data-transfer="backup">Create encrypted backup</button><button class="quiet" data-transfer="restore">Restore backup</button></div>
+          <p class="muted">Encrypted backups include client records, resources, note versions, the recycle bin and your therapist profile. Keep a copy on a separate drive. Create a verified backup before installing an update.</p>
+          <div id="backup-health" hidden>
+            <strong id="backup-state"></strong>
+            <dl id="backup-dates"></dl>
+            <p id="backup-folder" class="muted"></p>
+            <p id="backup-error" class="form-error" role="alert" hidden></p>
+          </div>
+          <div class="security-actions">
+            <button class="quiet" data-transfer="backup">Create encrypted backup</button>
+            <button class="quiet" data-transfer="verify" hidden>Verify backup</button>
+            <button class="quiet" data-transfer="restore">Restore backup</button>
+            <button class="quiet" id="check-integrity">Check database</button>
+          </div>
+          <div class="security-actions">
+            <button class="primary" data-transfer="schedule" hidden>Set up automatic backups</button>
+            <button class="quiet" data-transfer="run-backup" hidden>Back up now</button>
+            <button class="quiet" data-transfer="stop-backups" hidden>Turn off</button>
+          </div>
+        </section>
+        <section class="security-settings"><h2>Recycle bin</h2>
+          <p class="muted">Recover deleted profiles, resources, notes and treatment plans, or return removed appointments to the calendar. Emptying the bin leaves existing backups and exported files unchanged.</p>
+          <div class="security-actions">
+            <label class="bin-days">Keep items for <select id="bin-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label>
+            <button class="quiet" id="open-bin">Open recycle bin</button>
+          </div>
         </section>
         <section class="security-settings" aria-labelledby="security-heading">
           <h2 id="security-heading">Password and lock</h2>
@@ -362,7 +386,6 @@
         <label>Research notes<textarea name="notes" rows="7" maxlength="100000" placeholder="Write a note or paste article text to read offline…"></textarea></label>
         <label id="resource-upload">Attach a file<input type="file" name="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.gif,.webp">
           <span class="muted">PDF, DOCX, TXT, Markdown, PNG, JPEG, GIF or WebP · Up to 10 MiB</span>
-          <span class="muted">Each attachment counts towards the 64 MiB workspace backup limit.</span>
         </label>
         <button class="quiet" type="button" data-transfer="resource-download"><span data-icon="download"></span><span id="resource-file"></span></button>
         <label id="resource-signed"><input name="signed" type="checkbox">Signed consent form</label>
@@ -371,14 +394,45 @@
       <footer class="dialog-footer"><button id="delete-resource" class="text-button" type="button">Delete resource</button><button class="quiet" type="button" data-close-dialog>Cancel</button><button class="primary">Save resource</button></footer>
     </form>
   </dialog>
+  <dialog id="resume-dialog" aria-labelledby="resume-title">
+    <header class="dialog-heading"><h2 id="resume-title">Reopen your last autosave?</h2></header>
+    <div class="dialog-body"><p id="resume-text"></p><p class="muted">Closing this message leaves your saved work in place.</p></div>
+    <footer class="dialog-footer"><button class="quiet" data-close-dialog>Dismiss</button><button class="primary" id="resume-open">Reopen</button></footer>
+  </dialog>
+  <dialog id="bin-dialog" aria-label="Recycle bin">
+    <header class="dialog-heading"><h2>Recycle bin</h2><button class="quiet" data-close-dialog>Close</button></header>
+    <div class="dialog-body"><p class="muted" id="bin-help"></p><div id="bin-items"></div><p class="form-error" role="alert" hidden></p></div>
+  </dialog>
+  <dialog id="version-dialog" aria-label="Version history">
+    <header class="dialog-heading"><h2>Version history</h2><button class="quiet" data-close-dialog>Close</button></header>
+    <div class="dialog-body">
+      <p class="muted" id="version-help"></p>
+      <label id="version-picker">Earlier version<select id="version-select"></select></label>
+      <div id="comparison">
+        <section><h3>Earlier version</h3><div class="editor" id="previous-version"></div></section>
+        <section><h3>Current version</h3><div class="editor" id="current-version"></div></section>
+      </div>
+      <p class="form-error" role="alert" hidden></p>
+    </div>
+    <footer class="dialog-footer"><button class="danger" id="remove-document">Move to recycle bin</button><button class="primary" id="restore-version">Restore version</button></footer>
+  </dialog>
   <dialog id="transfer-dialog"><form id="transfer-form">
     <header class="dialog-heading"><h2 id="transfer-title"></h2></header>
     <div class="dialog-body">
       <label>Workspace password<input required name="password" type="password" maxlength="256" autocomplete="off"></label>
+      <div id="schedule-fields" hidden>
+        <label>Check for changes<select name="interval"><option value="1">Hourly</option><option value="24" selected>Daily</option><option value="168">Weekly</option></select></label>
+        <div class="retention-fields">
+          <label>Daily copies<input name="daily" type="number" min="1" max="60" value="7"></label>
+          <label>Weekly copies<input name="weekly" type="number" min="1" max="60" value="4"></label>
+          <label>Monthly copies<input name="monthly" type="number" min="1" max="60" value="6"></label>
+        </div>
+        <p class="muted">Runs while unlocked and catches up on unlock. One copy can count toward several periods. Older automatic copies in the chosen folder expire as new ones are verified.</p>
+      </div>
       <label id="transfer-pass">Backup passphrase<input name="passphrase" type="password" minlength="12" maxlength="256" autocomplete="off"></label>
       <label id="transfer-repeat">Confirm backup passphrase<input name="repeat" type="password" autocomplete="off"></label>
       <label id="transfer-file">Encrypted backup<input name="file" type="file" accept=".wallflower"></label>
-      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace clients, appointments, payments, notes, templates, resources, tasks and preferences, and restore the therapist profile if included.</span></label>
+      <label id="transfer-confirm"><input type="checkbox" name="replace"><span>Replace clients, appointments, payments, notes, version history, the recycle bin, templates, resources, tasks and preferences, and restore the therapist profile if included.</span></label>
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>
@@ -480,20 +534,20 @@
       <header class="dialog-heading"><h2 id="delete-profile-title">Delete this profile?</h2></header>
       <div class="dialog-body">
         <strong id="delete-profile-target"></strong>
-        <p id="delete-profile-warning">This permanently deletes the profile, photo, treatment plan, templates, resources, signed forms, appointments, session notes and payments from this workspace. Payment summaries will exclude this client.</p>
-        <p class="muted">This can’t be undone. Existing backups and exported files stay unchanged.</p>
+        <p id="delete-profile-warning">Move the profile and all linked records to the encrypted recycle bin? Payment summaries will exclude this client.</p>
+        <p class="muted">Restore the profile from Settings before it expires. Existing backups and exported files stay unchanged.</p>
         <p class="form-error" role="alert" hidden></p>
       </div>
       <footer class="dialog-footer">
         <button type="button" class="quiet" data-close-dialog autofocus>Keep profile</button>
-        <button type="submit" class="danger solid">Delete permanently</button>
+        <button type="submit" class="danger solid">Move to recycle bin</button>
       </footer>
     </form>
   </dialog>
   <dialog id="remove-dialog">
     <form id="remove-form">
       <header class="dialog-heading"><h2>Remove this appointment?</h2></header>
-      <div class="dialog-body"><p>It will disappear from the calendar. Any saved session note will stay in the client’s history.</p><p class="form-error" role="alert" hidden></p></div>
+      <div class="dialog-body"><p>You can return it to the calendar from the recycle bin. Saved notes and payment records will stay in the client’s history.</p><p class="form-error" role="alert" hidden></p></div>
       <footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Keep appointment</button><button type="submit" class="danger solid">Remove appointment</button></footer>
     </form>
   </dialog>

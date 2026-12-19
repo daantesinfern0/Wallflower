@@ -45,7 +45,8 @@ const category={
   partial:['payments','Partially paid','Review payment'],unpaid:['payments','Unpaid session','Review payment'],
   fee:['payments','Missing fee','Set fee'],note:['notes','Missing session note','Open notes'],
   plan:['clients','Treatment plan review','Open plan'],task:['tasks','Unfinished task','Open task'],
-  deadline:['clock','Task deadline','Open task'],backup:['download','Encrypted backup','Back up']
+  deadline:['clock','Task deadline','Open task'],backup:['download','Encrypted backup','Back up'],
+  backupFailure:['download','Automatic backup failed','Check backups']
 };
 
 const formatDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'});
@@ -105,6 +106,7 @@ export function createNotifications({$,svg,escape,api,money,getData,notify,open,
         desc=(i.period==='weekly'?'Weekly':'Daily')+' to-do list';
         tag=i.kind==='deadline'?'Due '+when.format(i.stamp):'Unfinished';
         break;
+      case 'backupFailure': desc='Check the backup drive and free space. Wallflower will retry while unlocked.'; break;
       case 'backup': desc=i.lastBackup?'Last backup created '+formatDate.format(new Date(i.lastBackup+'T12:00')):'No recent backup recorded'; break;
     }
     return {title,desc,tag};

@@ -15,6 +15,7 @@ window/
 backups/
 exports/
 *.wallflower
+*.wallflower.partial
 *.pdf
 *.dump
 *.bak

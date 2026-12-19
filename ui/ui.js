@@ -1,5 +1,6 @@
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
+import { safetyControls } from './safety.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
 import { createPractice } from './practice.js';
@@ -94,6 +95,7 @@ let photoRead = Promise.resolve();
 let photoVersion = 0;
 let noticeTimer;
 let noteTimer;
+let checkpoint=true;
 let noteRevision = 0;
 let savedRevision = 0;
 let saveInFlight;
@@ -120,10 +122,11 @@ const notifications = createNotifications({ $, svg, escape, api, money, getData:
 async function openReminder(item) {
   const s=byAppointment(item.appointment);
   if (item.kind==='inbox') return navigate('notifications');
-  if (item.kind==='settings' || item.kind==='backup') {
+  if (item.kind==='settings' || item.kind==='backup' || item.kind==='backupFailure') {
     await navigate('settings');
     if (view!=='settings') return;
     if (item.kind==='backup') $('[data-transfer="backup"]').click();
+    else if (item.kind==='backupFailure') $('#backup-health').scrollIntoView({block:'center'});
     else $('#reminder-settings').scrollIntoView({block:'start'});
   } else if (item.task) {
     await navigate('tasks');
@@ -506,6 +509,7 @@ function updateView(next, clientId) {
     else button.removeAttribute('aria-current');
   }
   if (next === 'calendar') renderCalendar();
+  if (next === 'settings') safety.health().catch(error=>notify(error.message));
   clearTimeout(taskMidnight);
   if (next === 'tasks') openTaskLists();
   if (next === 'notes') renderHistory();
@@ -541,6 +545,7 @@ async function navigate(next, id, requestedPlan) {
     if (next === 'clients') id = undefined;
     if (view === 'calendar') await taskUpdates;
     if (view === 'notes' && !(await flushNote())) return;
+    if (view === 'notes' && next!=='notes') checkpoint=true;
     if (view === 'tasks') await Promise.all(taskPanels.map(panel => panel.flush()));
     if (requestedPlan || (id && (id !== currentSession?.id || planClientId))) {
       const session = requestedPlan
@@ -559,6 +564,7 @@ async function navigate(next, id, requestedPlan) {
         content = treatmentPlan + priorEntries;
       }
       noteEditor.setContent(content, Boolean(requestedPlan));
+      checkpoint=true;
       editor.classList.toggle('blank', !editor.textContent.trim());
       noteRevision = 0;
       savedRevision = 0;
@@ -587,12 +593,12 @@ function markDirty() {
   editor.classList.toggle('blank', !editor.textContent.trim());
   noteRevision++;
   $('#note-status').textContent = 'Saving…';
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(flushNote, 450);
+  noteTimer ??= setTimeout(flushNote, 180);
 }
 
 async function flushNote() {
   clearTimeout(noteTimer);
+  noteTimer=undefined;
   if (!currentSession && !planClientId) return true;
   if (saveInFlight) await saveInFlight;
   if (noteRevision === savedRevision) return true;
@@ -604,7 +610,8 @@ async function flushNote() {
     ? '<article data-plan-version="4">' + cleanNote(editor.innerHTML, true) + '</article>'
     : preview ? cleanNote(editor.innerHTML) : '';
   const plan = planClientId;
-  saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview }).then(({ updated }) => {
+  saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview,checkpoint }).then(({ updated }) => {
+    checkpoint=false;
     savedRevision = revision;
     if (!plan) {
       session.note_preview = preview;
@@ -628,7 +635,7 @@ window.addEventListener('beforeunload', event => {
 });
 $('#save-note').addEventListener('click', () => {
   if (!noteRevision && (planClientId || !currentSession.note_updated)) markDirty();
-  flushNote();
+  flushNote().then(saved=>{if (saved) checkpoint=true;});
 });
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && (currentSession || planClientId)) {
@@ -861,6 +868,7 @@ function forgetClient(id) {
   data.appointments = data.appointments.filter(s => s.patient_id !== id);
   if (planClientId === id || currentSession?.patient_id === id) {
     clearTimeout(noteTimer);
+    noteTimer=undefined;
     planClientId = currentSession = undefined;
     noteRevision = savedRevision = 0;
     noteEditor.setContent('');
@@ -887,7 +895,7 @@ $('#delete-profile-form').addEventListener('submit', event => {
     deleteProfileDialog.close();
     appointmentDialog.close();
     forgetClient(target.id);
-    notify('Client profile and linked records deleted.');
+    notify('Client profile and linked records moved to the recycle bin.');
   });
 });
 
@@ -1026,6 +1034,28 @@ systemTheme.addEventListener('change', () => applyPreferences(settings.elements.
 
 const lockScreen = $('#lock-screen');
 const unlockForm = $('#unlock-form');
+const safety=safetyControls({$,api,escape,notify,showFormError,submitDialog,flushNote,navigate,
+  documentInfo:()=>({client:planClientId??currentSession.patient_id,target:planClientId?0:currentSession.id,
+    updated:planClientId?byClient(planClientId).plan_updated:currentSession.note_updated}),
+  async reopen({client,target}) {
+    currentSession=planClientId=undefined;
+    await reloadData();
+    await navigate('notes',target||undefined,target?undefined:client);
+  },
+  async refresh() {
+    await reloadData();
+    if (currentSession||planClientId) {
+      const id=currentSession?.id,plan=planClientId;
+      currentSession=planClientId=undefined;
+      await navigate('notes',id,plan);
+      await navigate('settings');
+    }
+  }
+});
+setInterval(()=>{
+  if (workspaceOpen && !locking && safety.status?.desktop)
+    safety.health().catch(()=>{});
+},30000);
 const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode, statement;
@@ -1033,6 +1063,10 @@ const transferTitles = {
   'template-pdf': 'Download template PDF',
   'resource-download': 'Download resource',
   backup: 'Create encrypted backup',
+  schedule: 'Automatic backups',
+  verify: 'Verify backup',
+  'run-backup':'Back up now',
+  'stop-backups':'Turn off automatic backups',
   restore: 'Restore backup',
   'session-pdf': 'Export session PDF',
   'history-pdf': 'Export client history PDF',
@@ -1044,16 +1078,23 @@ for (const button of $$('[data-transfer]')) {
     if (!await flushNote()) return;
     transferMode = button.dataset.transfer;
     statement = transferMode === 'payments-pdf' ? payments.selection() : null;
-    const backup = transferMode === 'backup', restore = transferMode === 'restore';
+    const schedule=transferMode==='schedule',verify=transferMode==='verify';
+    const backup = transferMode === 'backup' || schedule, restore = transferMode === 'restore';
     transferForm.reset();
     showFormError(transferForm);
     $('#transfer-title').textContent = transferTitles[transferMode];
-    for (const [id, visible] of [['transfer-pass',backup || restore],['transfer-repeat',backup],['transfer-file',restore],['transfer-confirm',restore]]) {
+    $('#schedule-fields').hidden=!schedule;
+    if (schedule) for (const [name,value] of Object.entries(safety.status.options)) transferForm.elements[name].value=value;
+    for (const [id, visible] of [['transfer-pass',backup || restore || verify],['transfer-repeat',backup],['transfer-file',restore&&!safety.status?.desktop],['transfer-confirm',restore]]) {
       const label = $('#'+id);
       label.hidden = !visible;
       label.querySelector('input').required = visible;
     }
-    $('#transfer-help').textContent = backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
+    $('#transfer-help').textContent = schedule?'Choose a separate passphrase and keep it safe. Next, choose a folder for the first verified copy. Existing backups still need their original passphrases.':
+      verify?'Choose a backup to test in an isolated encrypted workspace. Your records will stay unchanged.':
+      transferMode==='run-backup'?'Create and verify a copy in your automatic backup folder.':
+      transferMode==='stop-backups'?'Remove the saved schedule and backup key from this workspace. Existing files stay in place.':
+      backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
       transferMode === 'resource-download' ? 'The downloaded copy will be outside Wallflower’s encryption. Store it securely.' :
       transferMode === 'template-pdf' ? 'The PDF opens without a password. Linked fees are included even when privacy mode is on.' :
       restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
@@ -1075,8 +1116,21 @@ transferForm.addEventListener('submit', event => {
       body.clientId = planClientId;
       body.html = cleanNote(editor.innerHTML, true);
     }
-    if (transferMode === 'backup' || transferMode === 'restore') body.passphrase = fields.passphrase.value;
-    if (transferMode === 'backup' && body.passphrase !== fields.repeat.value) throw new Error('Backup passphrases do not match.');
+    if (['backup','restore','schedule','verify'].includes(transferMode)) body.passphrase = fields.passphrase.value;
+    if (['backup','schedule'].includes(transferMode) && body.passphrase !== fields.repeat.value) throw new Error('Backup passphrases do not match.');
+    if (safety.status?.desktop && ['backup','schedule','verify','restore','run-backup','stop-backups'].includes(transferMode)) {
+      if (transferMode==='schedule') for (const name of Object.keys(safety.status.options)) body[name]=Number(fields[name].value);
+      if (transferMode==='restore') body.replace=fields.replace.checked;
+      const result=await api(transferMode,'POST',body);
+      if (result.cancelled) {transferDialog.close();return;}
+      if (transferMode==='restore') {location.reload();return;}
+      transferDialog.close();
+      await safety.health();
+      notifications.changed();
+      notify(transferMode==='verify'?'Backup verified. Your workspace is unchanged.':
+        transferMode==='stop-backups'?'Automatic backups turned off.':'Encrypted backup created and verified.');
+      return;
+    }
     if (transferMode === 'restore') {
       const file = fields.file.files[0];
       if (!file || file.size > 64*1024*1024) throw new Error('Choose a backup up to 64 MiB.');
@@ -1127,7 +1181,7 @@ function reloadLocked() {
   workspaceOpen = false;
   clearTimeout(idleTimer);
   clearTimeout(pulseTimer);
-  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id }));
+  sessionStorage.setItem('wallflower-resume', JSON.stringify({ view, day: selectedDay, id: currentSession?.id,planClientId }));
   hideWorkspace();
   history.replaceState(null, '', '#locked');
   location.reload();
@@ -1219,6 +1273,7 @@ async function openWorkspace() {
   if (resume?.view !== 'notes' || !resume?.id && !resume?.planClientId) await navigate(resume?.view ?? 'calendar');
   workspaceOpen = true;
   notifications.start();
+  await safety.health(true);
   lastActivity = security.activeAt;
   lastPulse = lastActivity;
   checkIdle();

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openVault } from './vault.mjs';
+import { backupService } from './backups.mjs';
 import { fileURLToPath } from 'node:url';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
@@ -17,9 +18,26 @@ mkdirSync(dataDir, { recursive: true });
 const vault = openVault(join(dataDir, 'wallflower.sqlite'));
 const desktop = !process.argv.includes('--no-launch');
 let shell, alerts;
+const backups=backupService(vault,dataDir);
+const pickers=new Map();
+function choose(kind) {
+  if (!shell?.connected) throw new Error('Use the desktop app for this operation.');
+  const picker=randomUUID();
+  return new Promise(resolve=>{
+    pickers.set(picker,resolve);
+    shell.send({picker,kind});
+  });
+}
+function maintain() {
+  backups.tick().catch(()=>{ /* A failed scheduled backup is reported in workspace health. */ });
+}
+setInterval(maintain,60000).unref();
 const configureWindow=()=>shell?.connected && shell.send({options:vault.options});
 const base = '/' + randomBytes(24).toString('hex');
 const access = workspaceAccess(vault, base,()=>{
+  backups.stop();
+  for (const cancel of pickers.values()) cancel();
+  pickers.clear();
   alerts?.stop();
   alerts=undefined;
   configureWindow();
@@ -28,6 +46,7 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['safety.js', ['safety.js', 'text/javascript; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
   ['practice.js', ['practice.js', 'text/javascript; charset=utf-8']],
@@ -156,6 +175,7 @@ const server = createServer(async (request, response) => {
     if (method === 'POST' && ['api/setup','api/unlock','api/recover','api/hello'].includes(path)) {
       const status=await access.enter(path.slice(4),await readBody(request,32000),response);
       if (status.unlocked) {
+        maintain();
         alerts=startDesktopAlerts(vault.store.reminders);
         alerts.start();
         configureWindow();
@@ -163,11 +183,37 @@ const server = createServer(async (request, response) => {
       return send(200,status);
     }
     if (method === 'POST' && path === 'api/lock') {
+      if (access.getSession(request)) vault.store.safety.set('resume',null);
       access.lock(request, response);
       return send(200, {});
     }
     if (!access.getSession(request)) return locked();
     const store=vault.store;
+    if (path==='api/safety' && method==='GET') return send(200,{...backups.status(),desktop,resume:store.safety.get('resume')});
+    if (path==='api/integrity' && method==='POST') return await protectedBody(async(_,active)=>{
+      await backups.perform('integrity');
+      if (access.getSession(request)!==active) return locked();
+      send(200,{});
+    });
+    if (path==='api/safety' && method==='PUT') return await protectedBody(body=>{
+      if (body.dismiss) store.safety.set('resume',null);
+      else store.safety.configure(body.days);
+      send(200,{});
+    });
+    if (path==='api/bin' && method==='GET') return send(200,store.safety.list());
+    if (path==='api/bin' && method==='POST') return await protectedBody(body=>{
+      store.safety.recycle(field(body.id,36,true),body.permanent===true);
+      send(200,{});
+    });
+    if (path==='api/versions' && method==='POST') return await protectedBody(body=>send(200,store.safety.history(body)??null));
+    if (desktop && method==='POST' && ['backup','restore','verify','schedule','run-backup','stop-backups'].includes(path.slice(4)) && path.startsWith('api/')) {
+      return await protectedBody(async(body,active)=>{
+        if (!await access.authorizeTransfer(request,body.password)) return locked();
+        const result=await backups.perform(path.slice(4),body,choose,()=>access.getSession(request)===active);
+        if (access.getSession(request)!==active) return locked();
+        send(200,result??{});
+      },4096);
+    }
     if (method==='PUT' && path==='api/protection') return await protectedBody((body,active)=>{
       vault.configure(body);
       access.activity(active,0);
@@ -197,7 +243,8 @@ const server = createServer(async (request, response) => {
       send(200,store.library.document(clientFor(body),body.kind,body.action,body.source));
     });
     if (method === 'POST' && path === 'api/resources') return await protectedBody(body=>
-      send(200,store.library.resources(clientFor(body).id,body)),15_000_000);
+      send(200,body.action==='remove'?store.safety.removeResource(clientFor(body).id,body.id)
+        :store.library.resources(clientFor(body).id,body)),15_000_000);
     if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore','api/template-pdf','api/resource-download'].includes(path)) {
       const active = access.getSession(request);
       let limit = 4096;
@@ -303,7 +350,7 @@ const server = createServer(async (request, response) => {
     }
     if (method === 'DELETE' && path === 'api/clients') {
       return await protectedBody(({ id, updated }) => {
-        store.deleteClient(field(id,88,true), field(updated,64));
+        store.deleteClient(field(id,88,true), field(updated,64),true);
         send(200, {});
       });
     }
@@ -335,21 +382,21 @@ const server = createServer(async (request, response) => {
       });
     }
     if (method === 'DELETE' && selectedAppointment) {
-      store.cancelAppointment(Number(selectedAppointment[1]));
+      store.cancelAppointment(Number(selectedAppointment[1]),true);
       return send(200, {});
     }
     const note = /^api\/notes\/(\d+)$/.exec(path);
     if (path.startsWith('api/treatment-plan?')) {
       const clientId = field(new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('client'), 88, true);
       if (method === 'GET') return send(200, store.getPlan(clientId));
-      if (method === 'PUT') return await protectedBody(({ html }) => send(200, store.savePlan(clientId, field(html, 500_000))));
+      if (method === 'PUT') return await protectedBody(({ html,checkpoint }) => send(200, store.savePlan(clientId, field(html, 500_000),checkpoint)));
     }
     if (note) {
       const id = Number(note[1]);
       if (method === 'GET') return send(200, store.getNote(id));
       if (method === 'PUT') {
-        return await protectedBody(({ html, preview }) =>
-          send(200, store.saveNote(id, field(html, 500_000), field(preview, 240))));
+        return await protectedBody(({ html, preview,checkpoint }) =>
+          send(200, store.saveNote(id, field(html, 500_000), field(preview, 240),checkpoint)));
       }
     }
     if (method === 'PUT' && path === 'api/preferences') {
@@ -385,6 +432,11 @@ server.listen(0,'127.0.0.1',async()=>{
     stdio:['ignore','ignore','ignore','ipc']
   });
   shell.on('message',message=>{
+    if (message.picker) {
+      pickers.get(message.picker)?.(message.path);
+      pickers.delete(message.picker);
+    }
+    if (message==='closed') vault.store?.safety.set('resume',null);
     if (message==='ready') shell.send({url,options:vault.options});
     if (message==='lock') {
       access.forceLock();

@@ -117,8 +117,20 @@ export function clientLibrary(db, vault, defaults) {
     }
     return { ...result,source:draft,custom:draft !== original,privateMode:settings.privacy === 'on' };
   }
+  function* documents(client,resourceId) {
+    const where = client == null ? '' : ' AND client_id=?' + (resourceId == null ? '' : ' AND id=?');
+    const args = [client,resourceId].filter(value=>value!=null);
+    const next = db.prepare('SELECT rowid,* FROM client_documents WHERE rowid>?'+where+' ORDER BY rowid LIMIT 1');
+    let cursor=0, row;
+    while ((row=next.get(cursor,...args))) {
+      const {client_id,id,metadata,content}=row;
+      cursor=row.rowid;
+      yield {client_id,id,value:vault.open(key(client_id,id),metadata),
+        content:content==null ? null : vault.open('file/'+id,content)};
+    }
+  }
   return {
-    therapist, saveProfile, document,
+    therapist, saveProfile, document, documents,
     fileBytes() {
       return db.prepare('SELECT coalesce(sum(length(content)),0) AS size FROM client_documents').get().size;
     },
@@ -148,17 +160,12 @@ export function clientLibrary(db, vault, defaults) {
         update.run(vault.seal(key(newId,id),vault.open(key(oldId,id),metadata)),newId,id);
       }
     },
-    backup() {
-      const documents = [];
-      for (const {client_id,id,metadata,content} of db.prepare('SELECT * FROM client_documents').iterate()) {
-        documents.push({ client_id,id,value:vault.open(key(client_id,id),metadata),
-          content:content == null ? null : vault.open('file/'+id,content) });
-      }
-      return { therapist:therapist(),documents };
+    backup(stream=false) {
+      return { therapist:therapist(),documents:stream ? documents() : Array.from(documents()) };
     },
-    restore(data) {
+    restore(data,stream=false) {
       if (data === undefined) return;
-      if (!Array.isArray(data?.documents)) throw new Error('Invalid document backup.');
+      if (!stream && !Array.isArray(data?.documents)) throw new Error('Invalid document backup.');
       if (data.therapist != null) saveProfile(data.therapist);
       const ids = new Set();
       for (const {client_id,id,value,content} of data.documents) {

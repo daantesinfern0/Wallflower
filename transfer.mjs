@@ -11,6 +11,7 @@ import { defaultFont } from './ui/fonts.js';
 import { reportLabels, statuses } from './ui/payment-report.js';
 
 const derive = promisify(scrypt);
+export { key as backupKey };
 
 const magic = Buffer.from('WALLFLOWER01');
 export const backupLimit = 64 * 1024 * 1024;
