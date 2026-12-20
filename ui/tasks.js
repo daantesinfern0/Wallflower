@@ -12,7 +12,7 @@ function endDrag() {
   document.querySelector('.task-row.drop-before, .task-row.drop-after')?.classList.remove('drop-before', 'drop-after');
 }
 
-export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }) {
+export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline,navigate }) {
   const { period } = panel.dataset;
   const weekly = period === 'weekly';
   const step = weekly ? 7 : 1;
@@ -167,13 +167,18 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
     const box = row.querySelector('input');
     const text = row.querySelector('textarea');
     const remove = row.querySelector('.task-remove');
+    const client=row.querySelector('.task-client');
+    client.onclick=()=>navigate('clients',task.clientId);
     const deadline=row.querySelector('.task-deadline'), label=row.querySelector('.deadline-label');
     deadline.innerHTML=svg('clock');
     function renderDeadline(value) {
       task.deadline=value;
       label.hidden=!value;
       label.textContent=value?'Due '+new Date(value).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
-      deadline.title=value?'Edit deadline':'Set deadline';
+      label.textContent=[task.linked,task.options?.priority,task.options?.repeat,label.textContent].filter(Boolean).join(' · ');
+      label.hidden=!label.textContent;
+      client.hidden=!task.clientId;
+      deadline.title='Deadline, repeat, priority and client';
       deadline.setAttribute('aria-label',deadline.title);
     }
     renderDeadline(task.deadline);
@@ -245,6 +250,10 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
         try {
           await api('tasks/' + task.id, 'DELETE');
           row.remove();
+          notify('Task deleted.',async()=>{
+            await api('tasks/'+task.id,'POST',{});
+            await show(date);
+          });
         } finally {
           remove.disabled = false;
         }

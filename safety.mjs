@@ -8,6 +8,7 @@ const columns={
   notes:'appointment_id,html,preview,updated',
   treatment_plans:'client_id,html,updated',
   note_versions:'client_id,target,html,preview,updated',
+  tasks:'id,period,day,text,done,position,completed_on,completed_at,deadline,options',
   bin:'id,kind,client_id,title,target,deleted,parent',
   bin_records:'entry,category,value'
 };
@@ -39,7 +40,7 @@ export function safetyStore(db,transaction,library,vault) {
     CREATE INDEX IF NOT EXISTS bin_contents ON bin_records(entry);
   `);
   for (const table of ['patients','appointments','notes','tasks','preferences','billing','treatment_plans',
-    'therapist','client_documents','reminder_states','bin','note_versions']) {
+    'therapist','client_documents','shared_documents','reminder_states','bin','note_versions']) {
     for (const op of ['INSERT','UPDATE','DELETE']) {
       const guard=table==='preferences' ? " WHEN "+(op==='DELETE'?'OLD':'NEW')+".key!='lastBackup'" : '';
       db.exec(`CREATE TRIGGER IF NOT EXISTS track_${table}_${op} AFTER ${op} ON ${table}${guard}
@@ -70,7 +71,8 @@ export function safetyStore(db,transaction,library,vault) {
       : db.prepare('SELECT * FROM treatment_plans WHERE client_id=?').get(client);
     return {current,title:owner.day || 'Treatment plan'};
   }
-  function save(client,target,html,preview='',checkpoint=true) {
+  function save(client,target,html,preview='',checkpoint=true,amend=false) {
+    if (target && !amend && library.care(client).visits?.[target]?.finalized) throw new Error('Use a dated amendment for a finalized note.');
     const {current}=document(client,target);
     const updated=new Date().toISOString();
     if (current && current.html!==html) {
@@ -91,6 +93,11 @@ export function safetyStore(db,transaction,library,vault) {
     if (kind==='Client') {
       db.prepare('UPDATE bin SET parent=? WHERE client_id=? AND parent IS NULL AND kind!=?').run(id,client,'Client');
       add('patients',db.prepare('SELECT * FROM patients WHERE id=?').get(client));
+      const removeTask=db.prepare('DELETE FROM tasks WHERE id=? RETURNING *');
+      for (const key of library.care(client).tasks??[]) {
+        const task=removeTask.get(key);
+        if (task) add('tasks',task);
+      }
       const appointments=db.prepare('SELECT * FROM appointments WHERE patient_id=? ORDER BY id').all(client);
       db.prepare('UPDATE bin SET target=? WHERE id=?').run(appointments.at(-1)?.id??0,id);
       for (const row of appointments) {
@@ -135,7 +142,8 @@ export function safetyStore(db,transaction,library,vault) {
         cursor=part.rowid;
         const row=JSON.parse(part.value);
         const category=part.category;
-        if (category==='documents') library.restore({documents:[{...row,client_id:client}]});
+        if (category==='documents') library.restore({documents:[{...row,client_id:client||null}]});
+        else if (category==='tasks'&&kind==='Client') insert.tasks(row);
         else if (category==='billing') db.prepare('INSERT INTO billing VALUES (?,?)').run(row.id,vault.seal(row.id,row.bill));
         else if (['patients','appointments','notes','treatment_plans','note_versions'].includes(category))
           insert[category]({...row,client_id:client});
@@ -159,16 +167,18 @@ export function safetyStore(db,transaction,library,vault) {
       return transaction(()=>{
         const row=library.documents(client,id).next().value;
         if (!row) throw new Error('Choose a resource.');
-        stash('Resource',client,row.value.title)('documents',row);
+        stash('Resource',client??'',client===null?'Shared · '+row.value.title:row.value.title)('documents',row);
         return library.resources(client,{action:'remove',id});
       });
     },
     removeClient(client) {
+      if (db.prepare('SELECT 1 FROM appointments WHERE id=? AND patient_id=?').get(get('timer'),client)) throw new Error('End the active session first.');
       const row=db.prepare('SELECT name FROM patients WHERE id=?').get(client);
       if (row) stash('Client',client,row.name);
       if (get('resume')?.client===client) set('resume',null);
     },
     cancel(id) {
+      if (get('timer')===id) throw new Error('End the active session first.');
       const row=db.prepare('SELECT * FROM appointments WHERE id=?').get(id);
       if (row) stash('Appointment',row.patient_id,row.day+' · '+row.start+' · '+row.title,id);
     },
@@ -177,10 +187,10 @@ export function safetyStore(db,transaction,library,vault) {
       const resume=get('resume');
       if (resume?.client===client) set('resume',{...resume,client:next});
     },
-    save(client,target,html,preview,checkpoint) {
+    save(client,target,html,preview,checkpoint,amend=false) {
       return transaction(()=>{
         client??=db.prepare('SELECT patient_id FROM appointments WHERE id=?').get(target)?.patient_id;
-        return save(client,target,html,preview,checkpoint);
+        return save(client,target,html,preview,checkpoint,amend);
       });
     },
     history({client,target,action,id,updated}) {
@@ -189,6 +199,7 @@ export function safetyStore(db,transaction,library,vault) {
         if (action==='list') return db.prepare('SELECT id,updated FROM note_versions WHERE client_id=? AND target=? ORDER BY id DESC').all(client,target);
         const version=()=>db.prepare('SELECT * FROM note_versions WHERE client_id=? AND target=? AND id=?').get(client,target,id);
         if (action==='preview') return version();
+        if (target && library.care(client).visits?.[target]?.finalized) throw new Error('A finalized note cannot be replaced or removed.');
         if (!current || current.updated!==updated) throw new Error('The document changed. Reopen it and try again.');
         if (action==='restore') {
           const row=version();
@@ -207,6 +218,7 @@ export function safetyStore(db,transaction,library,vault) {
       });
     },
     restore(data) {
+      set('timer',null);
       for (const table of ['note_versions','bin','bin_records']) {
         for (const row of data[table]??[]) insert[table](row);
       }

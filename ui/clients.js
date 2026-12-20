@@ -51,7 +51,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
       ${due ? '<strong class="amount-due">' + due + ' due</strong>' : r.totals.size ? 'Settled' : 'No balance'}</span>`;
   };
   const identity = c => `<span class="client-identity">${avatar(c)}<span><strong>${escape(c.name)}</strong>
-    <small>${escape(c.id)}${c.archived ? ' · Archived' : ''}</small></span></span>`;
+    <small>${escape(c.id)} · ${escape(c.archived?'Archived':c.care.status||'Active')}</small></span></span>`;
   function metrics(r) {
     const last = r.latest || r.next;
     return `<div class="client-metrics">${metric('First session',date(r.first))}${metric('Latest session',date(r.latest))}
@@ -85,7 +85,8 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
       <div class="visit-head"><strong>${sessionDate(s)}${s.cancelled?' · Removed':pending?' · Scheduled':''}</strong>${payment}</div>
       <div class="muted">${label}</div>
       ${s.summary ? `<p>${escape(s.summary)}</p>` : ''}
-      ${privateMode() || !bill ? '' : bill.payments.map(p=>`<p class="payment-line">${money(p.amount,bill.currency)} ${p.day>today?'scheduled':'received'} · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}</p>`).join('')}
+      ${privateMode() || !bill ? '' : bill.payments.map((p,i)=>`<p class="payment-line">${money(p.amount,bill.currency)} ${p.refund?'refund':p.day>today?'scheduled':'received'} · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}
+        ${!p.refund&&p.day<=today?'<button class="quiet compact" data-receipt="'+s.id+'-'+i+'">Receipt PDF</button>':''}</p>`).join('')}
       <div class="visit-actions">${s.cancelled?'':`<button class="quiet compact" data-edit="${s.id}">Edit appointment</button>`}
         ${!s.cancelled || s.note_updated ? `<button class="quiet compact" data-note="${s.id}">Open notes ${svg('right')}</button>`:''}</div>
     </article>`;
@@ -98,6 +99,10 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
         <button class="quiet compact" data-profile-edit>${svg('edit')} Edit profile</button></div>
         <p>${[c.pronouns,c.age && 'Age '+c.age].filter(Boolean).map(escape).join(' &nbsp; · &nbsp; ')}</p>
         ${privateMode()?'':metric('Contact',c.contact)}
+        <div class="pro-actions"><strong class="consent-state">Consent · ${escape(c.care.consent)}</strong>
+        ${c.care.review?'Review '+escape(c.care.review):''}
+        <button class="quiet compact" data-timeline="${escape(c.id)}">Timeline</button></div>
+        ${privateMode()||!c.care.emergency?'':metric('Emergency contact',[c.care.emergency,c.care.relationship,c.care.phone,c.care.permission?'Permission recorded':'No permission recorded',c.care.instructions].filter(Boolean).join(' · '))}
         ${metric('Concerns',c.concerns)}${metric('Client details',c.details)}
         ${metrics(r)}${metric('Next session',r.next && sessionDate(r.next))}
         <div class="visit-actions"><button class="quiet compact" data-plan>Treatment plan</button>
@@ -124,7 +129,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     const terms = search.value.toLocaleLowerCase().trim().split(/\s+/);
     const records = clientRecords(data).filter(r => {
       const c = r.client;
-      if (filter.value === 'archived' && !c.archived || filter.value === 'active' && c.archived ||
+      if (filter.value && filter.value!=='due' && filter.value!==(c.archived?'Archived':c.care.status||'Active') ||
           filter.value === 'due' && !allSums(r,'due')) return false;
       if (!terms[0]) return true;
       const text = [c.name,c.id,c.source,hidden?'':c.contact,...r.sessions.map(s=>
@@ -186,7 +191,12 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
       <label>Paid on<input required type="date" name="day"></label>
       <label>Method<select name="method"><option value="">Unspecified</option>${paymentMethods.map(m=>'<option>'+m+'</option>').join('')}</select></label>
       <button type="button" class="icon-button" aria-label="Remove payment" title="Remove payment">${svg('close')}</button>`;
-    row.querySelector('[name=amount]').value = amount(p.amount,fields.currency.value);
+    if (p.refund) {
+      row.dataset.refund='yes';
+      row.querySelector('label').firstChild.textContent='Refund';
+      row.querySelectorAll('label')[1].firstChild.textContent='Refunded on';
+    }
+    row.querySelector('[name=amount]').value = amount(Math.abs(p.amount),fields.currency.value);
     row.querySelector('[name=day]').value = p.day;
     row.querySelector('select').value = p.method;
     row.querySelector('button').onclick = () => row.remove();
@@ -199,7 +209,10 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     $('#billing-session').textContent = getData().patients.find(c=>c.id===selected).name+' · '+sessionDate(s);
     fields.currency.value = s.bill?.currency ?? preferences().currency;
     fields.currency.disabled = Boolean(s.bill?.payments.length);
-    fields.fee.value = amount(s.bill?.fee,fields.currency.value);
+    fields.fee.value = amount(s.bill?.fee==null?null:s.bill.fee+(s.bill.waiver||0),fields.currency.value);
+    fields.waiver.value=amount(s.bill?.waiver,fields.currency.value);
+    $('#corrections').hidden=!s.bill?.audit?.length;
+    $('#corrections div').textContent=(s.bill?.audit??[]).slice().reverse().map(r=>new Date(r.at).toLocaleString()+' · Prior fee '+money(r.fee??0,r.currency)+' · Waived '+money(r.waiver||0,r.currency)+' · '+r.payments.map(p=>p.day+' '+money(p.amount,r.currency)+' '+p.method).join(', ')).join('\n');
     entries.replaceChildren();
     s.bill?.payments.forEach(addPayment);
     $('#billing-dialog').showModal();
@@ -213,11 +226,19 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
   function readBill() {
     const currency = fields.currency.value;
     const payments = Array.from(entries.children,row=>({
-      amount:parseFee(row.querySelector('[name=amount]').value,currency),
+      amount:parseFee(row.querySelector('[name=amount]').value,currency)*(row.dataset.refund?-1:1),refund:!!row.dataset.refund,
       day:row.querySelector('[name=day]').value, method:row.querySelector('select').value
     }));
-    return validateBill({currency, fee:parseFee(fields.fee.value,currency), payments});
+    const gross=parseFee(fields.fee.value,currency),waiver=parseFee(fields.waiver.value,currency)||0;
+    return validateBill({currency,fee:waiver?gross-waiver:gross,payments,waiver:waiver||undefined});
   }
+  $('#refund').onclick=()=>{
+    try {
+      const paid=received(readBill(),localDay());
+      if (paid<=0) throw new Error('Record the original payment first.');
+      addPayment({amount:paid,day:localDay(),method:'',refund:true});
+    } catch(error){showFormError(form,error.message);}
+  };
   $('#add-payment').onclick = ()=>{
     try {
       const bill = readBill();

@@ -1,6 +1,8 @@
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { safetyControls } from './safety.js';
+import { professionalUI } from './professional.js';
+import { shift,minutes,clock,timeLabel,conflict } from './schedule.js';
 import { createTaskPanel } from './tasks.js';
 import { createClients } from './clients.js';
 import { createPractice } from './practice.js';
@@ -59,7 +61,8 @@ const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'num
   dateFor(key).toLocaleDateString('en-GB', options);
 const byClient = id => data.patients.find(client => client.id === id);
 const byAppointment = id => data.appointments.find(session => session.id === Number(id));
-const timeRange = session => session.start + '–' + session.end;
+const timeRange = session => timeLabel(session.start,data.schedule) + '–' + timeLabel(session.end,data.schedule);
+let weekly=false,receiptSelection;
 const sessionDate = session => displayDate(session.day) + ' · ' + timeRange(session);
 const editor = $('#editor');
 const appointmentDialog = $('#appointment-dialog');
@@ -111,13 +114,22 @@ let lastPulse;
 let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
-const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline }));
-const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy:copyText });
+const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline,navigate }));
+const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy:copyText,
+  async changed(id){await reloadData();if(view==='clients') clients.show(id);else if(view==='notes') renderHistory();} });
 const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
 const notifications = createNotifications({ $, svg, escape, api, money, getData:()=>data, notify,
   open:openReminder, isOpen:()=>workspaceOpen && !locking, isPrivate:()=>data.clientSettings.privacy==='on' });
+
+function insert(name) {
+  const custom=data.schedule.templates.find(t=>t.name===name);
+  if (custom||['SOAP','DAP'].includes(name)) noteEditor.insertTemplate(name,custom?.body);
+}
+const pro=professionalUI({$,api,escape,notify,submitDialog,showFormError,getData:()=>data,
+  current:()=>({s:currentSession,plan:planClientId}),flushNote,reloadData,navigate,practice,clients,payments,insert,
+  async reopen(id){currentSession=undefined;await reloadData();await navigate('notes',id);}});
 
 async function openReminder(item) {
   const s=byAppointment(item.appointment);
@@ -149,9 +161,18 @@ function editDeadline(task,onSave) {
   const input=form.elements.deadline;
   showFormError(form);
   input.value=task.deadline || '';
+  const linked=byClient(task.clientId);
+  form.elements.client.replaceChildren(new Option('None',''),...data.patients.map(c=>new Option(c.name+' · '+c.id,c.id)));
+  form.elements.client.value=linked?.id||'';
+  for(const key of ['repeat','priority']) form.elements[key].value=task.options?.[key]||'';
   clear.hidden=!task.deadline;
   const save=value=>submitDialog(form,async()=>{
-    const result=await api('tasks/'+task.id+'/deadline','PUT',{deadline:value});
+    const body={...Object.fromEntries(new FormData(form)),deadline:value||null};
+    const result=await api('tasks/'+task.id+'/deadline','PUT',body);
+    await reloadData();
+    task.options=body;
+    task.linked=byClient(body.client)?.name;
+    task.clientId=body.client;
     onSave(result.deadline);
     dialog.close();
   });
@@ -170,13 +191,20 @@ async function api(route, method = 'GET', body) {
   const result = await response.json();
   if (response.status === 401 && workspaceOpen) reloadLocked();
   if (!response.ok) throw new Error(result.error);
-  if (method!=='GET' && /^(tasks|clients|client-settings|appointments|notes|treatment-plan|billing)\b/.test(route)) notifications.changed();
+  if (method!=='GET' && /^(session|tasks|clients|client-settings|appointments|notes|treatment-plan|billing)\b/.test(route)) notifications.changed();
   return result;
 }
 
-function notify(message) {
+function notify(message,undo) {
   clearTimeout(noticeTimer);
   $('#notice').textContent = message;
+  if (typeof undo==='function') {
+    const button=document.createElement('button');
+    button.className='quiet compact';
+    button.textContent='Undo';
+    button.onclick=async()=>{button.disabled=true;try{await undo();notify('Task restored.');}catch(error){notify(error.message);}};
+    $('#notice').append(' ',button);
+  }
   $('#notice').hidden = false;
   noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
 }
@@ -213,8 +241,25 @@ function appointmentCard(session) {
     '</p><p>Last appointment ' + (earlier ? escape(displayDate(earlier.day)) : '—') +
     '</p></div>' + (session.summary ? '<p class="appointment-summary">' + escape(session.summary) + '</p>' : '') +
     '<div class="appointment-actions"><button class="quiet compact" data-edit="' + session.id +
-    '">Edit</button><button class="primary compact" data-note="' + session.id + '">Open notes ' + svg('right') +
+    '">Edit</button><button class="quiet compact" data-note="' + session.id + '">Notes</button><button class="primary compact" data-start="' + session.id + '">' +
+    (data.timer?'Resume session':'Start session') +
     '</button></div></article>';
+}
+
+function availability(sessions,prefs) {
+  let start=minutes(prefs.from);
+  const end=minutes(prefs.to),result=[];
+  function free(until) {
+    if (until-start<prefs.duration) return;
+    result.push('<span class="available" data-slot="'+clock(start)+'" title="Book at '+clock(start)+'">Free<br>'+
+      timeLabel(clock(start),prefs)+' – '+timeLabel(clock(until),prefs)+'</span>');
+  }
+  for(const a of sessions) {
+    free(Math.min(end,minutes(a.start)-prefs.buffer));
+    start=Math.max(start,minutes(a.end)+prefs.buffer);
+  }
+  free(end);
+  return result.join('');
 }
 
 function renderCalendar() {
@@ -222,25 +267,36 @@ function renderCalendar() {
   const currentDay = localDay();
   const active = data.appointments.filter(item => !item.cancelled);
   const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const start = 1 - (month.getDay() + 6) % 7;
+  const prefs=data.schedule;
+  if (!prefs.first) weekdayNames.unshift(weekdayNames.pop());
+  const start = 1 - (month.getDay() + 7-prefs.first) % 7;
+  const week=shift(selectedDay,-((dateFor(selectedDay).getDay()+7-prefs.first)%7));
+  $('#month-grid').classList.toggle('week-grid',weekly);
+  $('#week-toggle').textContent=weekly?'Month':'Week';
+  $('#week-toggle').setAttribute('aria-pressed',String(weekly));
+  for(const key of ['prev','next']) $('#'+key).ariaLabel=(key==='prev'?'Previous ':'Next ')+(weekly?'week':'month');
   const monthNumber = month.getMonth();
   const monthYear = month.getFullYear();
   $('#month-label').textContent = month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  if (weekly) $('#month-label').textContent=displayDate(week,{day:'numeric',month:'short'})+' – '+displayDate(shift(week,6));
   const cells = weekdayNames.map(name => '<span class="weekday">' + name + '</span>');
   const byDay = Map.groupBy(active, session => session.day);
-  for (let index = 0; index < 42; index++) {
-    const date = new Date(monthYear, monthNumber, start + index);
+  for (let index = 0; index < (weekly?7:42); index++) {
+    const date = weekly?dateFor(shift(week,index)):new Date(monthYear, monthNumber, start + index);
     const key = localDay(date);
     const sessions = byDay.get(key) ?? [];
     const label = displayDate(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
       ', ' + sessions.length + ' ' + (sessions.length === 1 ? 'appointment' : 'appointments');
-    cells.push('<button class="day' + (date.getMonth() !== monthNumber ? ' outside' : '') +
+    const blocked=prefs.blocked.split('\n').includes(key);
+    cells.push('<button class="day' + (blocked?' blocked':'')+(!weekly&&date.getMonth() !== monthNumber ? ' outside' : '') +
       (key === currentDay ? ' current' : '') + '" data-day="' + key + '" aria-label="' + escape(label) +
       '" aria-pressed="' + (key === selectedDay) + '"><span class="day-top"><span class="day-number">' + date.getDate() +
-      '</span></span>' + sessions.slice(0, 2).map(session => '<span class="event-pill" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
-        session.id + '">' + session.start + ' ' +
+      '</span></span>' + (blocked?'<small>Blocked</small>':weekly?'<small>'+timeLabel(prefs.from,prefs)+' – '+timeLabel(prefs.to,prefs)+'</small>':'') +
+      sessions.slice(0, weekly?sessions.length:2).map(session => '<span class="event-pill'+(session.start<prefs.from||session.end>prefs.to?' overtime':'')+'" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
+        session.id + '">' + (weekly?timeRange(session)+'<br>':timeLabel(session.start,prefs)+' ') +
         escape(byClient(session.patient_id).name) + '</span>').join('') +
-      (sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
+      (weekly&&!blocked?availability(sessions,prefs):'')+
+      (!weekly&&sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
       '</button>');
   }
   $('#month-grid').innerHTML = cells.join('');
@@ -453,6 +509,7 @@ monthGrid.addEventListener('drop', async event => {
   const day = target.dataset.day;
   const session = byAppointment(id);
   if (!session || day === session.day) return;
+  if (hasOverlap(day,session.start,session.end,id)&&!confirm('This move overlaps another appointment. Move it anyway?')) return;
   movingAppointment = true;
   try {
     await api('appointments/' + id, 'PATCH', { day });
@@ -483,6 +540,7 @@ function renderHistory() {
     (client.pronouns || client.age ? '<p class="profile-demographics">' +
       (client.pronouns ? '<span>Pronouns · ' + escape(client.pronouns) + '</span>' : '') +
       (client.age ? '<span>Age · ' + escape(client.age) + '</span>' : '') + '</p>' : '') +
+    '<p class="consent-state">Consent · '+escape(client.care.consent)+'</p>'+
     (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
     (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') +
     (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div>' +
@@ -563,11 +621,13 @@ async function navigate(next, id, requestedPlan) {
           ? '<h3>Previous plan entries</h3>' + content : '';
         content = treatmentPlan + priorEntries;
       }
+      editor.contentEditable='true';
       noteEditor.setContent(content, Boolean(requestedPlan));
       checkpoint=true;
       editor.classList.toggle('blank', !editor.textContent.trim());
       noteRevision = 0;
       savedRevision = 0;
+      if (!note&&!requestedPlan&&data.schedule.preferred) insert(data.schedule.preferred);
       $('#note-title').textContent = requestedPlan ? 'Treatment Plan' : session.title;
       $('#note-date').textContent = requestedPlan ? byClient(requestedPlan).name : sessionDate(session) + (session.cancelled ? ' · Removed from calendar' : '');
       $('#note-status').textContent = note ? 'Saved on this computer' : 'Changes save automatically as you type.';
@@ -580,6 +640,7 @@ async function navigate(next, id, requestedPlan) {
     $('[data-transfer="plan-pdf"]').hidden = !planClientId;
     for (const button of $$('[data-format], [data-template]')) button.disabled = !hasDocument;
     for (const button of $$('[data-template]')) button.hidden = Boolean(planClientId);
+    pro.render();
     updateView(next,targetClient);
   } catch (error) {
     notify(error.message);
@@ -634,6 +695,7 @@ window.addEventListener('beforeunload', event => {
   if (workspaceOpen && !locking && noteRevision !== savedRevision) event.preventDefault();
 });
 $('#save-note').addEventListener('click', () => {
+  if (!planClientId&&currentSession?.visit.finalized) return;
   if (!noteRevision && (planClientId || !currentSession.note_updated)) markDirty();
   flushNote().then(saved=>{if (saved) checkpoint=true;});
 });
@@ -678,7 +740,10 @@ function populateClient() {
   for (const key of ['pronouns', 'age', 'concerns']) appointmentFields[key].value = client?.[key] ?? '';
   appointmentFields.details.value = client?.details ?? '';
   appointmentFields.source.value = client?.source ?? '';
-  appointmentFields.archived.checked = Boolean(client?.archived);
+  const care=client?.care??{};
+  appointmentFields.lifecycle.value=client?.archived?'Archived':care.status||'Active';
+  for (const key of ['emergency','relationship','phone','instructions','review']) appointmentFields[key].value=care[key]||'';
+  for (const key of ['withdrawn','permission']) appointmentFields[key].checked=!!care[key];
   appointmentFields.photo.value = '';
   clientPhoto = client?.photo ?? '';
   photoVersion++;
@@ -693,8 +758,11 @@ function hasOverlap(day,start,end,id) {
 function warnOverlap() {
   const {day,start,end}=appointmentFields;
   const warning=$('#overlap-warning');
-  warning.hidden=editingProfile || !hasOverlap(day.value,start.value,end.value,editingId);
-  warning.textContent=warning.hidden?'':'This time overlaps another appointment. You can still save it.';
+  const s=data.schedule;
+  warning.textContent=conflict(day.value,start.value,end.value,data.appointments.filter(a=>a.id!==editingId),s)||
+    (hasOverlap(day.value,start.value,end.value,editingId)?'This overlaps another appointment.':
+    start.value<s.from||end.value>s.to?'Outside working hours.':'');
+  warning.hidden=editingProfile||!warning.textContent;
 }
 for (const field of ['day','start','end']) appointmentFields[field].addEventListener('input',warnOverlap);
 
@@ -708,7 +776,12 @@ function openAppointment(session, clientId, profileOnly = false) {
   appointmentFields.client.value = session?.patient_id ?? clientId ?? '';
   $('#client-choice').hidden = Boolean(session) || profileOnly;
   $('#session-fields').hidden = $('#session-fields').disabled = profileOnly;
-  $('#client-archived').hidden = !profileOnly || !clientId;
+  $('#care-details').open=false;
+  $('#repeat-options').hidden=!!session;
+  appointmentFields.count.parentElement.hidden=true;
+  appointmentFields.repeat.onchange=()=>appointmentFields.count.parentElement.hidden=!appointmentFields.repeat.value;
+  $('#edit-scope').hidden=!session?.visit.series;
+  $('#rescheduled').textContent=(session?.visit.moves??[]).map(m=>'Previously '+m.day+' · '+m.start+'–'+m.end).join(' / ');
   populateClient();
   if (profileOnly) appointmentFields.clientId.readOnly = false;
   appointmentFields.clientId.required = profileOnly && Boolean(clientId);
@@ -719,8 +792,14 @@ function openAppointment(session, clientId, profileOnly = false) {
   appointmentFields.fee.value = amount(session ? session.bill?.fee : data.clientSettings.fee, sessionCurrency);
   appointmentFields.title.value = session?.title ?? 'Individual therapy';
   appointmentFields.day.value = session?.day ?? (view === 'clients' ? localDay() : selectedDay);
-  appointmentFields.start.value = session?.start ?? '09:00';
-  appointmentFields.end.value = session?.end ?? '09:50';
+  appointmentFields.start.value = session?.start ?? data.schedule.from;
+  const setEnd=()=>{
+    appointmentFields.end.value=clock(Math.min(1439,minutes(appointmentFields.start.value)+data.schedule.duration));
+    warnOverlap();
+  };
+  appointmentFields.start.onchange=session?null:setEnd;
+  if(session) appointmentFields.end.value=session.end;
+  else setEnd();
   appointmentFields.summary.value = session?.summary ?? '';
   const profileTitle = clientId ? 'Edit client profile' : 'New client';
   $('#appointment-heading').textContent = profileOnly ? profileTitle : session ? 'Edit appointment' : 'New appointment';
@@ -804,6 +883,8 @@ appointmentForm.addEventListener('submit', event => {
     await photoRead;
     const request = {
       id: editingId,
+      repeat:appointmentFields.repeat.value,count:+appointmentFields.count.value,scope:appointmentFields.scope.value,
+      allowOverlap:appointmentFields.allowOverlap.checked,
       day: appointmentFields.day.value,
       start: appointmentFields.start.value,
       end: appointmentFields.end.value,
@@ -821,10 +902,33 @@ appointmentForm.addEventListener('submit', event => {
         age: appointmentFields.age.value,
         concerns: appointmentFields.concerns.value,
         source: appointmentFields.source.value,
-        archived: appointmentFields.archived.checked,
+        archived: appointmentFields.lifecycle.value==='Archived',
+        care:{status:appointmentFields.lifecycle.value,...Object.fromEntries(['emergency','relationship','phone','instructions','review'].map(k=>[k,appointmentFields[k].value])),
+          permission:appointmentFields.permission.checked,withdrawn:appointmentFields.withdrawn.checked},
         photo: clientPhoto
       }
     };
+    if (!request.patient.id) {
+      const norm=s=>s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+      const key=norm(request.patient.name),contact=norm(request.patient.contact);
+      const phone=s=>s.replace(/\D/g,'').slice(-10);
+      const similar=(a,b)=>{
+        if (!a||!b) return false;
+        if (a===b) return true;
+        if (Math.min(a.length,b.length)<5) return false;
+        if (a.includes(b)||b.includes(a)) return true;
+        if (Math.abs(a.length-b.length)>1) return false;
+        let i=0;
+        while(i<a.length&&a[i]===b[i]) i++;
+        return a.slice(i+Number(a.length>=b.length))===b.slice(i+Number(b.length>=a.length));
+      };
+      const number=phone(request.patient.contact);
+      const duplicate=data.patients.find(c=>(contact&&contact===norm(c.contact))||
+        (number.length>=7&&number===phone(c.contact))||similar(norm(c.name),key));
+      if (duplicate&&!confirm('Possible existing client: '+duplicate.name+' · '+duplicate.id+'. Create a separate profile? Cancel to review the existing client.')) {
+        appointmentDialog.close();await navigate('clients',duplicate.id);return;
+      }
+    }
     if (editingProfile) {
       const client = request.patient;
       const { id: newId } = await api('clients', client.id ? 'PUT' : 'POST', client);
@@ -1036,7 +1140,7 @@ const lockScreen = $('#lock-screen');
 const unlockForm = $('#unlock-form');
 const safety=safetyControls({$,api,escape,notify,showFormError,submitDialog,flushNote,navigate,
   documentInfo:()=>({client:planClientId??currentSession.patient_id,target:planClientId?0:currentSession.id,
-    updated:planClientId?byClient(planClientId).plan_updated:currentSession.note_updated}),
+    finalized:!planClientId&&!!currentSession?.visit.finalized,updated:planClientId?byClient(planClientId).plan_updated:currentSession.note_updated}),
   async reopen({client,target}) {
     currentSession=planClientId=undefined;
     await reloadData();
@@ -1060,6 +1164,7 @@ const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode, statement;
 const transferTitles = {
+  'receipt-pdf':'Export payment receipt',
   'template-pdf': 'Download template PDF',
   'resource-download': 'Download resource',
   backup: 'Create encrypted backup',
@@ -1095,6 +1200,7 @@ for (const button of $$('[data-transfer]')) {
       transferMode==='run-backup'?'Create and verify a copy in your automatic backup folder.':
       transferMode==='stop-backups'?'Remove the saved schedule and backup key from this workspace. Existing files stay in place.':
       backup ? 'Keep the backup passphrase separately. You will need it to restore this file.' :
+      transferMode==='receipt-pdf'?'The receipt includes the client name and payment details. The PDF opens without a password.':
       transferMode === 'resource-download' ? 'The downloaded copy will be outside Wallflower’s encryption. Store it securely.' :
       transferMode === 'template-pdf' ? 'The PDF opens without a password. Linked fees are included even when privacy mode is on.' :
       restore ? 'Enter the passphrase used to create this backup. Your current workspace password will stay in use.' :
@@ -1109,6 +1215,7 @@ transferForm.addEventListener('submit', event => {
   submitDialog(transferForm, async () => {
     const fields = transferForm.elements;
     const body = { password: fields.password.value };
+    if (transferMode==='receipt-pdf') Object.assign(body,receiptSelection);
     if (['template-pdf','resource-download'].includes(transferMode)) Object.assign(body,practice.selection(transferMode));
     if (statement) Object.assign(body,{ month:statement.month, currency:statement.currency });
     if (transferMode === 'session-pdf' || transferMode === 'history-pdf') body.id = currentSession?.id;
@@ -1295,10 +1402,23 @@ document.addEventListener('click', event => {
   if (button.hasAttribute('data-close-dialog')) button.closest('dialog').close();
   if (button.dataset.view) navigate(button.dataset.view);
   if (button.dataset.day) {
+    const slot=event.target.closest('[data-slot]')?.dataset.slot;
     selectDay(button.dataset.day);
+    if (slot) {
+      openAppointment();
+      appointmentFields.start.value=slot;
+      appointmentFields.start.onchange();
+      return;
+    }
     $('.day[data-day="' + button.dataset.day + '"]')?.focus();
   }
   if (button.dataset.edit) openAppointment(byAppointment(button.dataset.edit));
+  if (button.dataset.start) pro.start(data.timer||Number(button.dataset.start));
+  if (button.dataset.receipt) {
+    const [id,index]=button.dataset.receipt.split('-').map(Number);
+    receiptSelection={id,index};
+    $('[data-transfer="receipt-pdf"]').click();
+  }
   if (button.dataset.result) {
     $('#search').value = '';
     selectDay(byAppointment(button.dataset.result).day);
@@ -1311,10 +1431,16 @@ document.addEventListener('click', event => {
 });
 
 function moveMonth(direction) {
+  if (weekly) return selectDay(shift(selectedDay,7*direction));
   month = new Date(month.getFullYear(), month.getMonth() + direction, 1);
   renderCalendar();
 }
 $('#prev').addEventListener('click', () => moveMonth(-1));
+$('#week-toggle').onclick=()=>{
+  if (!weekly && selectedDay.slice(0,7)!==localDay(month).slice(0,7)) selectedDay=localDay(month);
+  weekly=!weekly;
+  renderCalendar();
+};
 $('#next').addEventListener('click', () => moveMonth(1));
 
 let wheelDistance = 0;
@@ -1322,6 +1448,8 @@ let wheelDirection = 0;
 let lastWheel = -Infinity;
 let monthMoved = false;
 monthGrid.addEventListener('wheel', event => {
+  const column=event.target.closest('.week-grid .day');
+  if (column&&column.scrollHeight>column.clientHeight) return;
   if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
   event.preventDefault();
   const now = performance.now();

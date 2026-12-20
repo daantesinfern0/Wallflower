@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openVault } from './vault.mjs';
 import { backupService } from './backups.mjs';
+import { receipt } from './transfer.mjs';
 import { fileURLToPath } from 'node:url';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
@@ -47,6 +48,9 @@ const assets = new Map([
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
   ['safety.js', ['safety.js', 'text/javascript; charset=utf-8']],
+  ['schedule.js',['schedule.js','text/javascript; charset=utf-8']],
+  ['professional.js',['professional.js','text/javascript; charset=utf-8']],
+  ['professional.css',['professional.css','text/css; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
   ['practice.js', ['practice.js', 'text/javascript; charset=utf-8']],
@@ -64,6 +68,8 @@ const assets = new Map([
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
 assets.set('fonts.css', [fontStyles(), 'text/css; charset=utf-8']);
+for (const file of ['pdf.mjs','pdf.worker.mjs'])
+  assets.set(file,[readFileSync(new URL('./node_modules/pdfjs-dist/build/'+file,import.meta.url)),'text/javascript; charset=utf-8']);
 for (const [path, { bytes }] of fontAssets) assets.set(path, [bytes, 'font/ttf']);
 
 function field(value, limit, required = false) {
@@ -121,6 +127,7 @@ function profile(patient, editing = false) {
     details: field(patient.details, 500),
     source: field(patient.source ?? '', 100).trim(),
     archived: patient.archived === true,
+    care:patient.care,
     photo
   };
 }
@@ -141,7 +148,7 @@ const server = createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('X-Content-Type-Options', 'nosniff');
-  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
   const send = (status, value) => {
     response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     response.end(JSON.stringify(value));
@@ -242,10 +249,33 @@ const server = createServer(async (request, response) => {
       if (!['read','save','reset'].includes(body.action)) throw new Error('Invalid template action.');
       send(200,store.library.document(clientFor(body),body.kind,body.action,body.source));
     });
-    if (method === 'POST' && path === 'api/resources') return await protectedBody(body=>
-      send(200,body.action==='remove'?store.safety.removeResource(clientFor(body).id,body.id)
-        :store.library.resources(clientFor(body).id,body)),15_000_000);
-    if (method === 'POST' && ['api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore','api/template-pdf','api/resource-download'].includes(path)) {
+    if (method==='PUT' && path==='api/schedule') return await protectedBody(body=>send(200,store.pro.configure(body)));
+    if (method==='POST' && path==='api/session') return await protectedBody(body=>send(200,store.pro.record(store,body)));
+    if (method==='POST' && path==='api/preparation') return await protectedBody(body=>{
+      const id=clientFor(body).id;
+      const links=new Set(store.library.care(id).links);
+      const resources=[...store.library.list(id),...store.library.list(null).filter(r=>links.has(r.id))].map(({title})=>({title}));
+      send(200,{notes:store.pro.notes(id),plan:store.getPlan(id),tasks:store.pro.followups(id),resources});
+    });
+    if (method==='POST' && path==='api/resources') return await protectedBody(body=>{
+      const client=clientFor(body).id;
+      const owner=body.shared?null:client;
+      if (body.action==='link') {
+        store.pro.link(client,body.id,body.linked);
+        return send(200,{});
+      }
+      if (body.action==='preview') {
+        const {bytes,filename}=store.library.download(owner,body.id);
+        if (!/\.(png|jpe?g|webp|gif|pdf)$/i.test(filename)) throw new Error('Preview is unavailable for this format.');
+        response.writeHead(200,{'Content-Type':'application/octet-stream'});
+        return response.end(bytes);
+      }
+      const list=body.action==='remove'?store.safety.removeResource(owner,body.id):store.library.resources(owner,body);
+      const links=store.library.care(client).links??[];
+      const shared=store.library.list(null).map(row=>({...row,shared:true,linked:links.includes(row.id)}));
+      send(200,body.shared?shared:[...list,...shared.filter(r=>r.linked)]);
+    },15_000_000);
+    if (method === 'POST' && ['api/receipt-pdf','api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore','api/template-pdf','api/resource-download'].includes(path)) {
       const active = access.getSession(request);
       let limit = 4096;
       if (path === 'api/restore') limit = Math.ceil(backupLimit * 4 / 3) + 8192;
@@ -268,6 +298,10 @@ const server = createServer(async (request, response) => {
         backup.reminders.lastBackup=localDay();
         bytes = await encryptBackup(backup,body.passphrase);
         filename = 'Wallflower Backup (' + new Date().toLocaleDateString('en-CA') + ').wallflower';
+      } else if (path==='api/receipt-pdf') {
+        const {html,number}=receipt(store,body.id,body.index);
+        bytes=await printTemplate('Payment receipt',html,store.getAppearance().font);
+        filename=number+' Receipt.pdf';
       } else if (path === 'api/template-pdf') {
         const client = clientFor(body);
         const doc = store.library.document(client,body.kind,'print');
@@ -275,7 +309,7 @@ const server = createServer(async (request, response) => {
         bytes = await printTemplate(title,doc.html,store.getAppearance().font);
         filename = clientFilename(client.name)+' '+title+'.pdf';
       } else if (path === 'api/resource-download') {
-        ({bytes,filename} = store.library.download(clientFor(body).id,field(body.id,36,true)));
+        ({bytes,filename} = store.library.download(body.shared?null:clientFor(body).id,field(body.id,36,true)));
       } else if (path === 'api/payments-pdf') {
         const report = paymentReport(store.paymentData(),body.month,body.currency);
         bytes = await printPayments(report,store.getAppearance().font);
@@ -318,8 +352,10 @@ const server = createServer(async (request, response) => {
         result();
       });
     }
+    if (method==='GET' && /^api\/tasks\/history\/(daily|weekly)$/.test(path))
+      return send(200,store.pro.completed(path.split('/').at(-1)));
     const deadline=/^api\/tasks\/(\d+)\/deadline$/.exec(path);
-    if (deadline && method==='PUT') return await protectedBody(body=>send(200,store.setDeadline(Number(deadline[1]),body.deadline)));
+    if (deadline && method==='PUT') return await protectedBody(body=>send(200,store.pro.options(Number(deadline[1]),body)));
     const calendarTasks = /^api\/tasks\/completed\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (method === 'GET' && calendarTasks) return send(200, store.completedTasks(calendarTasks[1]));
     const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);
@@ -327,21 +363,23 @@ const server = createServer(async (request, response) => {
       const [, period, day] = taskList;
       if (method === 'GET') {
         store.carryForwardTasks();
-        return send(200, store.listTasks(period, day));
+        return send(200, store.pro.decorate(store.listTasks(period,day)));
       }
       if (method === 'POST') return await protectedBody(({ text }) => send(200, store.addTask(period, day, text)));
       if (method === 'PUT') return await protectedBody(({ ids, incomingId }) => {
-        send(200, store.reorderTasks(period, day, ids, incomingId) ?? {});
+        const moved=store.reorderTasks(period, day, ids, incomingId);
+        send(200, moved?store.pro.decorate([moved])[0]:{});
       });
     }
     const task = /^api\/tasks\/(\d+)$/.exec(path);
     if (task) {
       const id = Number(task[1]);
       if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid task.');
+      if (method==='POST') return await protectedBody(()=>{store.pro.undo(id);send(200,{});});
       if (method === 'PATCH') return await protectedBody(({ completedOn }) => send(200, store.reopenTask(id, completedOn)));
       if (method === 'PUT') return await protectedBody(({ text, done }) => send(200, store.updateTask(id, text, done)));
       if (method === 'DELETE') {
-        store.removeTask(id);
+        store.pro.removeTask(id);
         return send(200, {});
       }
     }
@@ -372,12 +410,12 @@ const server = createServer(async (request, response) => {
       return await protectedBody(body => send(200,store.saveBill(Number(billing[1]),body)));
     }
     if (method === 'POST' && path === 'api/appointments') {
-      return await protectedBody(body => send(200, { id: store.saveAppointment(appointment(body)) }));
+      return await protectedBody(body => send(200, { id: store.pro.book(store,appointment(body),body) }));
     }
     const selectedAppointment = /^api\/appointments\/(\d+)$/.exec(path);
     if (method === 'PATCH' && selectedAppointment) {
       return await protectedBody(({ day }) => {
-        store.moveAppointment(Number(selectedAppointment[1]), appointmentDay(day));
+        store.pro.move(store,Number(selectedAppointment[1]), appointmentDay(day));
         send(200, {});
       });
     }

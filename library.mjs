@@ -54,7 +54,16 @@ function resource(input, file) {
   const url = webAddress(input.url);
   if (!file && !notes && !url) throw new Error('Add a note, article link or file.');
   if (input.signed && !file) throw new Error('Attach the signed form first.');
-  return { title, notes, url, signed:!!input.signed, ...file };
+  const extras={};
+  if (input.folder) extras.folder=text(input.folder,240);
+  if (input.tags) extras.tags=text(input.tags,300);
+  if (input.pinned) extras.pinned=true;
+  if (input.signed && input.received) {
+    extras.received=text(input.received,10);
+    extras.version=text(input.version,100);
+    extras.consentSource=text(input.consentSource,50000);
+  }
+  return { title, notes, url, signed:!!input.signed, ...extras, ...file };
 }
 
 export function clientLibrary(db, vault, defaults) {
@@ -63,6 +72,7 @@ export function clientLibrary(db, vault, defaults) {
       client_id TEXT NOT NULL REFERENCES patients(id) ON UPDATE CASCADE ON DELETE CASCADE,
       id TEXT NOT NULL, metadata BLOB NOT NULL, content BLOB, PRIMARY KEY(client_id,id)
     )`);
+  db.exec('CREATE TABLE IF NOT EXISTS shared_documents (id TEXT PRIMARY KEY, metadata BLOB NOT NULL, content BLOB)');
   const key = (client,id) => JSON.stringify(['document',client,id]);
   const get = db.prepare('SELECT metadata FROM client_documents WHERE client_id=? AND id=?');
   const insert = db.prepare('INSERT INTO client_documents VALUES (?,?,?,?)');
@@ -76,18 +86,21 @@ export function clientLibrary(db, vault, defaults) {
     db.prepare('INSERT OR REPLACE INTO therapist VALUES (1,?)').run(vault.seal('therapist',profile(input)));
   }
   function read(client,id) {
-    const row = get.get(client,id);
+    const row = client===null?db.prepare('SELECT metadata FROM shared_documents WHERE id=?').get(id):get.get(client,id);
     if (!row) throw new Error('This resource no longer exists.');
     return vault.open(key(client,id),row.metadata);
   }
   function list(client) {
-    return db.prepare('SELECT id,metadata FROM client_documents WHERE client_id=?').all(client)
-      .filter(({id})=>!isTemplate(id)).map(({id,metadata})=>({id,...vault.open(key(client,id),metadata)}))
-      .sort((a,b)=>b.updated.localeCompare(a.updated));
+    const rows=client===null?db.prepare('SELECT id,metadata FROM shared_documents').all():
+      db.prepare('SELECT id,metadata FROM client_documents WHERE client_id=?').all(client);
+    return rows.filter(({id})=>!isTemplate(id)&&id!=='@care').map(({id,metadata})=>({id,...vault.open(key(client,id),metadata)}))
+      .sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||b.updated.localeCompare(a.updated));
   }
   function add(client,id,input,content,updated) {
     let value;
-    if (isTemplate(id)) {
+    if (id==='@care' && client!=null) {
+      value=input;
+    } else if (isTemplate(id)) {
       if (content != null) throw new Error('Invalid template.');
       value = { source:text(input.source,50000,true) };
     } else {
@@ -97,7 +110,11 @@ export function clientLibrary(db, vault, defaults) {
       if (!file && input.filename) throw new Error('Missing resource file.');
       value = { ...resource(input,file), updated };
     }
-    insert.run(client,id,vault.seal(key(client,id),value),content == null ? null : vault.seal('file/'+id,content));
+    const args=[id,vault.seal(key(client,id),value),content == null ? null : vault.seal('file/'+id,content)];
+    if (client===null) {
+      if (value.signed || isTemplate(id)) throw new Error('Only general resources belong in the shared library.');
+      db.prepare('INSERT INTO shared_documents VALUES (?,?,?)').run(...args);
+    } else insert.run(client,...args);
   }
   function document(client,kind,action='read',source) {
     if (!isTemplate(kind)) throw new Error('Unknown template.');
@@ -118,6 +135,16 @@ export function clientLibrary(db, vault, defaults) {
     return { ...result,source:draft,custom:draft !== original,privateMode:settings.privacy === 'on' };
   }
   function* documents(client,resourceId) {
+    if (client===null) {
+      const row=db.prepare('SELECT * FROM shared_documents WHERE id=?').get(resourceId);
+      if (row) yield {client_id:null,id:resourceId,value:vault.open(key(null,resourceId),row.metadata),
+        content:row.content==null?null:vault.open('file/'+resourceId,row.content)};
+      return;
+    }
+    if (client===undefined) {
+      for (const {id,metadata,content} of db.prepare('SELECT * FROM shared_documents').iterate())
+        yield {client_id:null,id,value:vault.open(key(null,id),metadata),content:content==null?null:vault.open('file/'+id,content)};
+    }
     const where = client == null ? '' : ' AND client_id=?' + (resourceId == null ? '' : ' AND id=?');
     const args = [client,resourceId].filter(value=>value!=null);
     const next = db.prepare('SELECT rowid,* FROM client_documents WHERE rowid>?'+where+' ORDER BY rowid LIMIT 1');
@@ -131,20 +158,39 @@ export function clientLibrary(db, vault, defaults) {
   }
   return {
     therapist, saveProfile, document, documents,
+    list,
+    care(client,value) {
+      if (value!==undefined) {
+        if (get.get(client,'@care')) update.run(vault.seal(key(client,'@care'),value),client,'@care');
+        else add(client,'@care',value);
+      }
+      return get.get(client,'@care')?read(client,'@care'):{};
+    },
     fileBytes() {
       return db.prepare('SELECT coalesce(sum(length(content)),0) AS size FROM client_documents').get().size;
     },
     resources(client,input) {
       const {action,id} = input;
+      if (client===null && input.signed) throw new Error('Signed forms must stay in the client folder.');
+      if (id==='@care') throw new Error('Choose a resource.');
+      if (input.signed && (action==='add'||action==='edit')) {
+        const old=action==='edit'?read(client,id):{};
+        input={...input,received:input.received||old.received||new Date().toISOString().slice(0,10),
+          version:input.version||old.version||'Current',consentSource:old.consentSource||
+            (get.get(client,'consent')?read(client,'consent').source:templates.consent)};
+      }
       if (action === 'add') {
         add(client,randomUUID(),input,input.content,new Date().toISOString());
       } else if (action !== 'list') {
         if (typeof id !== 'string' || isTemplate(id)) throw new Error('Choose a resource.');
         const {filename,size} = read(client,id);
-        if (action === 'remove') db.prepare('DELETE FROM client_documents WHERE client_id=? AND id=?').run(client,id);
+        if (action==='remove' && client===null) db.prepare('DELETE FROM shared_documents WHERE id=?').run(id);
+        else if (action === 'remove') db.prepare('DELETE FROM client_documents WHERE client_id=? AND id=?').run(client,id);
         else if (action === 'edit') {
           const value = resource(input,filename ? {filename,size} : null);
-          update.run(vault.seal(key(client,id),{...value,updated:new Date().toISOString()}),client,id);
+          const sealed=vault.seal(key(client,id),{...value,updated:new Date().toISOString()});
+          if (client===null) db.prepare('UPDATE shared_documents SET metadata=? WHERE id=?').run(sealed,id);
+          else update.run(sealed,client,id);
         } else throw new Error('Invalid resource action.');
       }
       return list(client);
@@ -152,7 +198,8 @@ export function clientLibrary(db, vault, defaults) {
     download(client,id) {
       const {filename} = read(client,id);
       if (!filename) throw new Error('Choose an attached file.');
-      const row = db.prepare('SELECT content FROM client_documents WHERE client_id=? AND id=?').get(client,id);
+      const row = client===null?db.prepare('SELECT content FROM shared_documents WHERE id=?').get(id):
+        db.prepare('SELECT content FROM client_documents WHERE client_id=? AND id=?').get(client,id);
       return {filename,bytes:Buffer.from(vault.open('file/'+id,row.content),'base64')};
     },
     renamed(oldId,newId) {
@@ -169,7 +216,7 @@ export function clientLibrary(db, vault, defaults) {
       if (data.therapist != null) saveProfile(data.therapist);
       const ids = new Set();
       for (const {client_id,id,value,content} of data.documents) {
-        if (!isTemplate(id) && ids.has(id)) throw new Error('Duplicate resource.');
+        if (id!=='@care' && !isTemplate(id) && ids.has(id)) throw new Error('Duplicate resource.');
         ids.add(id);
         add(client_id,id,value,content,value.updated);
       }

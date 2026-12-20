@@ -40,13 +40,22 @@ export function validateFee({ currency, fee }) {
 export function validateBill(bill) {
   const terms = validateFee(bill);
   if (!Array.isArray(bill.payments) || bill.payments.length > 500) throw new Error('Invalid payment history.');
-  const payments = bill.payments.map(({ amount, day, method }) => {
+  const payments = bill.payments.map(({ amount, day, method,refund }) => {
     const date = new Date(day + 'T00:00:00Z');
-    if (!Number.isSafeInteger(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    if (!Number.isSafeInteger(amount) || (refund===true?amount>=0:amount<=0) || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
         !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== day ||
         (method !== '' && !paymentMethods.includes(method))) throw new Error('Check the payment amount, date and method.');
-    return { amount, day, method };
+    return { amount, day, method,...(refund?{refund:true}:{}) };
   });
   if (received({ payments }) > (terms.fee ?? 0)) throw new Error('Payments cannot exceed the session fee.');
-  return { ...terms, payments };
+  let balance=0;
+  for (const p of [...payments].sort((a,b)=>a.day.localeCompare(b.day)||b.amount-a.amount)) {
+    balance+=p.amount;
+    if (balance<0) throw new Error('Refunds cannot exceed payments received by that date.');
+  }
+  if (bill.waiver!=null && (!Number.isSafeInteger(bill.waiver)||bill.waiver<0||terms.fee==null)) throw new Error('Invalid concession.');
+  const result={...terms,payments};
+  if (bill.waiver) result.waiver=bill.waiver;
+  if (bill.audit) result.audit=bill.audit.map(({at,...old})=>({...validateBill({...old,audit:null}),at:String(at)}));
+  return result;
 }

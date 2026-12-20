@@ -110,7 +110,7 @@ export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},o
   return {items, muted:quiet?'Quiet hours':inSession && options.duringSessions?'Session in progress':''};
 }
 
-export function reminderStore(db,bills,backupFailure=()=>null) {
+export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
   db.exec(`CREATE TABLE IF NOT EXISTS reminder_states (
     key TEXT PRIMARY KEY, status TEXT NOT NULL, until INTEGER NOT NULL, delivered INTEGER NOT NULL
   )`);
@@ -176,7 +176,7 @@ export function reminderStore(db,bills,backupFailure=()=>null) {
     }
     batch([...states.keys()],key=>remove.run(key));
     const visible=items.filter(i=>i.status!=='cleared' && !(privateMode && ['unpaid','partial','fee'].includes(i.kind)));
-    const result={items:visible,muted,settings,privateMode};
+    const result={items:visible,muted:timer()?'Session in progress':muted,settings,privateMode};
     cache={revision:changes.get().revision,minute,expiry,result};
     return result;
   }

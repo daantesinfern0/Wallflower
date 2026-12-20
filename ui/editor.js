@@ -259,6 +259,7 @@ export function createNoteEditor(editor, onChange) {
   });
 
   function format(command) {
+    if (!editor.isContentEditable) return;
     editor.focus();
     const range = editorRange(editor);
     if (command === 'undo') return restore(undo, redo);
@@ -316,11 +317,19 @@ export function createNoteEditor(editor, onChange) {
       }
       return document.queryCommandState(command);
     },
-    insertTemplate(name) {
+    insertTemplate(name,body) {
       edit(() => {
         if (!editor.textContent.trim()) editor.replaceChildren();
         let first;
-        for (const title of templates[name]) {
+        if (body) {
+          for (const line of body.split('\n')) {
+            const block=document.createElement(line.startsWith('# ')?'h3':'p');
+            block.textContent=line.replace(/^# /,'');
+            if (!block.textContent) block.append(document.createElement('br'));
+            editor.append(block);
+            first??=block;
+          }
+        } else for (const title of templates[name]) {
           const heading = document.createElement('h3');
           heading.textContent = title;
           const paragraph = document.createElement('p');

@@ -1,4 +1,4 @@
-export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy }) {
+export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy, changed }) {
   const setup = $('#therapist-dialog'), form = $('#therapist-form'), fields = form.elements;
   function practiceType() {
     const organization = fields.practice.value === 'Organization';
@@ -123,17 +123,33 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
   const folder = $('#resources-dialog'), list = $('#resource-list'), search = $('#resource-search');
   const entry = $('#resource-dialog'), resourceForm = $('#resource-form'), controls = resourceForm.elements;
   let clientId, items = [], selected;
+  let shared=false;
+  const type=$('#resource-type'),folders=$('#resource-folder');
+  const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
+  const paths=item=>(item.folder||'').split('/').map(s=>s.trim()).filter(Boolean);
   const category = item=>item.signed ? 'Signed consent form' : item.filename ? 'File' : item.url ? 'Article' : 'Note';
   function render() {
     const query = search.value.trim().toLowerCase();
-    const matches = items.filter(item=>[category(item),item.title,item.notes,item.filename,item.url]
+    const old=folders.value;
+    const all=new Set(items.flatMap(item=>paths(item).map((_,i,parts)=>parts.slice(0,i+1).join('/'))));
+    folders.replaceChildren(new Option('All folders',''),...[...all].sort().map(v=>new Option(v,v)));
+    if (all.has(old)) folders.value=old;
+    $('#storage-used').textContent=size(items.reduce((sum,i)=>sum+(!shared&&i.shared?0:i.size||0),0))+' stored';
+    $('#library-switch').textContent=shared?'Client folder':'Shared library';
+    $('#shared-help').hidden=!shared;
+    $('#resources-heading').textContent=shared?'Shared library · '+byClient(clientId).name:'Resources · '+byClient(clientId).name;
+    const matches = items.filter(item=>(!type.value||type.value===category(item))&&
+      (!folders.value||(paths(item).join('/')+'/').startsWith(folders.value+'/'))&&
+      [category(item),item.title,item.notes,item.filename,item.url,item.folder,item.tags]
       .join(' ').toLowerCase().includes(query));
     list.innerHTML = matches.map(item=>`<div class="resource-row">
       <button class="resource-item" data-resource="${item.id}">
-        <span class="resource-tag">${category(item)}</span>
+        <span class="resource-tag">${item.pinned?'Pinned · ':''}${item.shared?'Shared · ':''}${category(item)} ${item.size?size(item.size):''}</span>
         <strong>${escape(item.title)}</strong>
+        <small>${escape([item.folder,item.tags,item.received,item.version].filter(Boolean).join(' · '))}</small>
         <span class="muted">${escape([item.filename !== item.title && item.filename,item.notes.slice(0,160)].filter(Boolean).join(' · ') || item.url || 'Open to download')}</span>
       </button>
+      ${shared?'<button class="quiet compact" data-link="'+item.id+'">'+(item.linked?'Unlink':'Link to client')+'</button>':''}
       ${item.url ? '<a href="'+escape(item.url)+'" target="_blank" rel="noopener noreferrer" title="'+escape(item.url)+'">Open article ↗</a>' : ''}
     </div>`).join('') || '<p class="resource-empty muted">'+svg('folder')+
       (query ? 'No matching resources.' : 'Add a research note, an article link, a file or a signed consent form.')+'</p>';
@@ -143,6 +159,8 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
       const result = await api('resources','POST',{clientId:id,action:'list'});
       if (folder.open) return;
       clientId = id;
+      shared=false;
+      type.value=folders.value='';
       items = result;
       search.value = '';
       $('#resources-heading').textContent = 'Resources · '+byClient(id).name;
@@ -151,6 +169,16 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
     } catch (error) { notify(error.message); }
   }
   search.oninput = render;
+  type.onchange=folders.onchange=render;
+  $('#library-switch').onclick=async()=>{
+    try {
+      const next=!shared;
+      items=await api('resources','POST',{action:'list',clientId,shared:next});
+      shared=next;
+      type.value=folders.value=search.value='';
+      render();
+    } catch(error){notify(error.message);}
+  };
   folder.onclose = ()=>{ list.textContent = ''; items = []; };
   function openEntry(item) {
     selected = item;
@@ -159,16 +187,37 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
     $('#resource-heading').textContent = item ? 'Edit resource' : 'Add resource';
     for (const field of ['title','notes','url']) controls[field].value = item?.[field] ?? '';
     controls.signed.checked = !!item?.signed;
-    $('#resource-signed').hidden = !!item && !item.filename;
+    for(const name of ['folder','tags','received','version']) controls[name].value=item?.[name]??'';
+    if (!item) controls.folder.value=folders.value;
+    controls.pinned.checked=!!item?.pinned;
+    $('#resource-signed').hidden = shared||!!item?.shared||!!item && !item.filename;
+    controls.signed.onchange=()=>$('#consent-info').hidden=!controls.signed.checked;
+    controls.signed.onchange();
+    $('#consent-copy').hidden=!item?.consentSource;
+    $('#consent-copy pre').textContent=item?.consentSource||'';
+    $('#preview-file').hidden=!/\.(pdf|jpe?g|gif|png|webp)$/i.test(item?.filename);
+    const linked=item?.shared&&!shared;
+    for(const el of resourceForm.querySelectorAll('input,textarea')) el.disabled=!!linked;
+    resourceForm.querySelector('.dialog-footer .primary').hidden=!!linked;
     $('#resource-upload').hidden = !!item;
     $('#resource-file').textContent = item?.filename ? 'Download '+item.filename : '';
     $('[data-transfer="resource-download"]').hidden = !item?.filename;
-    $('#delete-resource').hidden = !item;
+    $('#delete-resource').hidden = !item||linked;
     entry.showModal();
   }
   entry.onclose = ()=>{ resourceForm.reset(); selected = null; };
   $('#add-resource').onclick = ()=>openEntry();
-  list.onclick = event=>{
+  list.onclick = async event=>{
+    const link=event.target.closest('[data-link]');
+    if (link) {
+      const item=items.find(i=>i.id===link.dataset.link);
+      try {
+        await api('resources','POST',{action:'link',clientId,id:item.id,linked:!item.linked});
+        item.linked=!item.linked;
+        render();
+      } catch(error){notify(error.message);}
+      return;
+    }
     const button = event.target.closest('[data-resource]');
     if (button) openEntry(items.find(i=>i.id===button.dataset.resource));
   };
@@ -177,13 +226,14 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
     if (file && !controls.title.value) controls.title.value = file.name.slice(0,180);
   };
   async function change(input) {
-    items = await api('resources','POST',{...input,clientId,id:selected?.id});
+    items = await api('resources','POST',{...input,clientId,shared,id:selected?.id});
+    await changed(clientId);
     search.value = '';
     render();
     entry.close();
   }
   $('#delete-resource').onclick = ()=>{
-    if (confirm('Move this resource and any attached file to the recycle bin?'))
+    if (confirm(shared?'Move this shared resource to the recycle bin for all linked clients?':'Move this resource and any attached file to the recycle bin?'))
       submitDialog(resourceForm,()=>change({action:'remove'}));
   };
   resourceForm.onsubmit = event=>{
@@ -200,12 +250,63 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
           reader.readAsDataURL(file);
         });
       }
-      await change({...input,signed:controls.signed.checked,action:selected?'edit':'add'});
+      await change({...input,pinned:controls.pinned.checked,signed:controls.signed.checked,action:selected?'edit':'add'});
+    });
+  };
+  const viewer=$('#preview-dialog'),body=$('#preview-body');
+  let pdf,page,objectUrl,generation=0;
+  async function showPage(number) {
+    const run=++generation;
+    try {
+      const current=await pdf.getPage(number);
+      if (run!==generation) return;
+      const canvas=document.createElement('canvas');
+      const original=current.getViewport({scale:1});
+      const viewport=current.getViewport({scale:Math.min(2,1600/original.width,2400/original.height)});
+      canvas.width=viewport.width;
+      canvas.height=viewport.height;
+      page=number;
+      $('#pdf-page').textContent=number+' / '+pdf.numPages;
+      $('#pdf-back').disabled=number===1;
+      $('#pdf-next').disabled=number===pdf.numPages;
+      body.replaceChildren(canvas);
+      await current.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+    } catch {if (viewer.open) body.textContent='Could not display this page.';}
+  }
+  $('#pdf-back').onclick=()=>showPage(page-1);
+  $('#pdf-next').onclick=()=>showPage(page+1);
+  viewer.onclose=()=>{
+    generation++;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    pdf?.destroy();pdf=null;body.replaceChildren();
+  };
+  $('#preview-file').onclick=()=>{
+    submitDialog(resourceForm,async()=>{
+      const item=selected;
+      const response=await fetch('api/resources',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'preview',clientId,id:item.id,shared:item.shared})});
+      if (!response.ok) throw new Error('Preview unavailable.');
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      if (item!==selected) return;
+      const isPDF=/\.pdf$/i.test(item.filename);
+      $('#pdf-page').parentElement.hidden=!isPDF;
+      if (isPDF) {
+        const lib=await import('./pdf.mjs');
+        lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.mjs',location.href).href;
+        const loaded=await lib.getDocument({data:bytes,isEvalSupported:false,useWasm:false,useSystemFonts:true}).promise;
+        if (!entry.open||selected!==item) return loaded.destroy();
+        pdf=loaded;
+        viewer.showModal();await showPage(1);
+      } else {
+        const image=new Image();
+        objectUrl=URL.createObjectURL(new Blob([bytes],{type:'image/'+item.filename.split('.').pop().toLowerCase().replace('jpg','jpeg')}));
+        image.src=objectUrl;body.replaceChildren(image);viewer.showModal();
+      }
     });
   };
   return {
     openTemplates,openResources,
-    selection:mode=>mode === 'template-pdf' ? {clientId:templateClient,kind} : {clientId,id:selected.id},
+    selection:mode=>mode === 'template-pdf' ? {clientId:templateClient,kind} : {clientId,id:selected.id,shared:selected.shared},
     setup:(createPassword,done)=>editProfile(null,createPassword,done)
   };
 }

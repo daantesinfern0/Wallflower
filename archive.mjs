@@ -79,7 +79,7 @@ export function writeArchive(store,path,secret) {
       const data=store.backup(true,true);
       const {preferences,clientSettings,reminders,retention,library}=data;
       reminders.lastBackup=localDay();
-      stream.write({preferences,clientSettings,reminders,retention,therapist:library.therapist});
+      stream.write({preferences,clientSettings,reminders,retention,schedule:data.schedule,taskSequence:data.taskSequence,therapist:library.therapist});
       for (const group of groups) {
         stream.write(group);
         for (const row of group==='documents'?library.documents:data[group]) stream.write(row);

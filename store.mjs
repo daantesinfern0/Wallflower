@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { clientLibrary } from './library.mjs';
 import { safetyStore } from './safety.mjs';
+import { professional } from './professional.mjs';
 import { billingVault } from './billing.mjs';
 import { deadlineValue, reminderStore } from './reminders.mjs';
 import { isFont } from './ui/fonts.js';
@@ -101,6 +102,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     }
     const taskColumns = db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name);
     if (!taskColumns.includes('deadline')) db.exec('ALTER TABLE tasks ADD COLUMN deadline TEXT');
+    if (!taskColumns.includes('options')) db.exec("ALTER TABLE tasks ADD COLUMN options TEXT NOT NULL DEFAULT '{}'");
     if (!taskColumns.includes('position')) {
       db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
     }
@@ -146,7 +148,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font')");
-  const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure);
+  const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure,()=>safety.get('timer'));
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
@@ -156,11 +158,13 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     return [p.name,p.contact,p.details,p.photo,p.pronouns,p.age,p.concerns,p.source ?? '',new Date().toISOString(),archived];
   }
   const safety=safetyStore(db,transaction,library,vault);
+  const pro=professional(db,library,transaction);
   const addAppointment = db.prepare(`
     INSERT INTO appointments(id,patient_id,title,day,start,end,summary,session_type,mode)
     VALUES (max(coalesce((SELECT max(id) FROM appointments),0),coalesce((SELECT max(target) FROM bin),0))+1,?,?,?,?,?,?,?,?)
   `);
   function transaction(work) {
+    if (db.inTransaction || db.isTransaction) return work();
     db.exec('BEGIN IMMEDIATE');
     try {
       const result = work();
@@ -179,6 +183,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
 
   return {
     safety,
+    pro,
     checkIntegrity() {
       if (db.prepare('PRAGMA integrity_check(1)').get().integrity_check!=='ok' ||
           db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace integrity check failed.');
@@ -214,7 +219,10 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       transaction(() => saveSettings(settings));
     },
     createClient(client) {
-      addPatient.run(client.newId, ...clientValues(client));
+      transaction(()=>{
+        addPatient.run(client.newId, ...clientValues(client,client.archived?'yes':''));
+        pro.profile(client.newId,client.care);
+      });
       return client.newId;
     },
     deleteClient(id, updated, recycle=false) {
@@ -240,13 +248,21 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
           db.prepare('UPDATE appointments SET patient_id=? WHERE patient_id=?').run(newId,id);
           db.prepare('UPDATE treatment_plans SET client_id=? WHERE client_id=?').run(newId,id);
         }
+        pro.profile(newId,client.care);
       });
     },
     saveBill(id, bill) {
       return transaction(() => {
         const updated = new Date().toISOString();
         if (!touch.run(updated,id).changes) throw new Error('This session could not be found.');
-        const value = validateBill(bill);
+        const prior=getBill.get(id);
+        const original=prior&&vault.open(id,prior.sealed);
+        const value = validateBill({...bill,audit:undefined});
+        if (original?.payments.length && original.currency!==value.currency) throw new Error('Keep the original currency.');
+        if (original && (original.payments.length || original.waiver || original.audit?.length || original.fee!==value.fee)) {
+          const {audit=[],...previous}=original;
+          value.audit=[...audit,{...previous,at:updated}];
+        }
         putBill.run(id, vault.seal(id,value));
         return { updated, bill: value };
       });
@@ -327,6 +343,13 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       return { id: lastInsertRowid, text, done: 0 };
     },
     updateTask(id, text, done, now = new Date()) {
+      return transaction(()=>{
+        const result=this.writeTask(id,text,done,now);
+        if (done) pro.recur(id);
+        return result;
+      });
+    },
+    writeTask(id,text,done,now) {
       if (typeof done !== 'boolean') throw new Error('Invalid task status.');
       const result = db.prepare(`
         UPDATE tasks SET text=?, done=?,
@@ -372,7 +395,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         billing:stream?payments():bills(),clientSettings:clientSettings(),reminders:reminders.backup(),library:library.backup(stream),
         patients:rows('patients'),treatment_plans:rows('treatment_plans'),tasks:rows('tasks'),
         appointments:rows('appointments'),notes:rows('notes'),preferences:getAppearance(),
-        retention:safety.retention(),note_versions:rows('note_versions'),bin:rows('bin'),bin_records:rows('bin_records')
+        taskSequence:db.prepare("SELECT seq FROM sqlite_sequence WHERE name='tasks'").get()?.seq??0,
+        schedule:pro.config(),retention:safety.retention(),note_versions:rows('note_versions'),bin:rows('bin'),bin_records:rows('bin_records')
       });
       return migrating ? snapshot() : transaction(snapshot);
     },
@@ -394,7 +418,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
               k === 'calendarTasks' && ['on', 'off'].includes(v))) invalid();
       }
       transaction(() => {
-        db.exec('DELETE FROM bin; DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
+        db.exec('DELETE FROM shared_documents; DELETE FROM bin; DELETE FROM notes; DELETE FROM appointments; DELETE FROM patients; DELETE FROM preferences; DELETE FROM tasks');
+        pro.configure(data.schedule);
         if (data.tasks !== undefined) {
           if (!stream && !Array.isArray(data.tasks)) invalid();
           const insertTask = db.prepare('INSERT INTO tasks(id,period,day,text,done,position,completed_on,completed_at,deadline) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -411,7 +436,13 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
                 !Number.isFinite(+new Date(task.completed_at)))) invalid();
             insertTask.run(task.id, task.period, task.day, taskText(task.text), task.done, position,
               task.completed_on ?? null, task.completed_at ?? null, deadlineValue(task.deadline));
+            if (task.options) db.prepare('UPDATE tasks SET options=? WHERE id=?').run(JSON.stringify(JSON.parse(task.options)),task.id);
           }
+        }
+        if (data.taskSequence) {
+          if (!Number.isSafeInteger(data.taskSequence)||data.taskSequence<0) invalid();
+          const result=db.prepare("UPDATE sqlite_sequence SET seq=max(seq,?) WHERE name='tasks'").run(data.taskSequence);
+          if (!result.changes) db.prepare("INSERT INTO sqlite_sequence VALUES ('tasks',?)").run(data.taskSequence);
         }
         for (const [table, cols] of Object.entries(schema)) {
           if (table === 'treatment_plans' && data[table] === undefined) continue;
@@ -442,20 +473,28 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
           }
         }
         safety.restore(data);
+        pro.clearUndo();
         finish?.();
       });
     },
     snapshot() {
+      const profiles=db.prepare(`SELECT patients.*, treatment_plans.updated AS plan_updated FROM patients
+          LEFT JOIN treatment_plans ON patients.id=treatment_plans.client_id ORDER BY name COLLATE NOCASE`).all();
+      const visits=new Map();
+      for (const p of profiles) {
+        const {visits:records,...care}=pro.detail(p.id);
+        p.care=care;
+        for (const [id,value] of Object.entries(records??{})) visits.set(Number(id),value);
+      }
       const byId = new Map(bills().map(({appointment_id, ...bill}) => [appointment_id,bill]));
       return {
         clientSettings: clientSettings(),
-        patients: db.prepare(`SELECT patients.*, treatment_plans.updated AS plan_updated FROM patients
-          LEFT JOIN treatment_plans ON patients.id=treatment_plans.client_id ORDER BY name COLLATE NOCASE`).all(),
+        patients:profiles,schedule:pro.config(),timer:safety.get('timer'),
         appointments: db.prepare(`
           SELECT appointments.*, notes.updated AS note_updated, notes.preview AS note_preview
           FROM appointments LEFT JOIN notes ON appointments.id=notes.appointment_id
           ORDER BY day, start, id
-        `).all().map(row => ({ ...row, bill: byId.get(row.id) })),
+        `).all().map(row => ({ ...row, visit:visits.get(row.id)??{},bill: byId.get(row.id) })),
         preferences: getAppearance()
       };
     },
@@ -465,12 +504,13 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         if (id && !appointment) throw new Error('This appointment is no longer available.');
         const patientId = appointment?.patient_id ?? patient.id;
         if (patientId) {
-          const archived = id ? db.prepare('SELECT archived FROM patients WHERE id=?').get(patientId)?.archived : '';
+          const archived = patient.care ? (patient.care.status==='Archived'?'yes':'') :
+            id ? db.prepare('SELECT archived FROM patients WHERE id=?').get(patientId)?.archived : '';
           if (updatePatient.run(patientId,...clientValues(patient,archived),patientId).changes !== 1) {
             throw new Error('This client could not be found.');
           }
         } else {
-          addPatient.run(patient.newId,...clientValues(patient));
+          addPatient.run(patient.newId,...clientValues(patient,patient.archived?'yes':''));
         }
         if (id) {
           db.prepare('UPDATE appointments SET title=?, day=?, start=?, end=?, summary=?, session_type=?, mode=? WHERE id=?')
@@ -483,7 +523,11 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
           const existing = getBill.get(id);
           const old = existing && vault.open(id,existing.sealed);
           if (old?.payments.length && old.currency !== terms.currency) throw new Error('Keep the original payment currency.');
-          const bill = validateBill({ ...terms, payments: old?.payments ?? [] });
+          const bill = validateBill({ ...terms, payments: old?.payments ?? [],waiver:old?.waiver,audit:old?.audit });
+          if (old && old.fee!==bill.fee) {
+            const {audit=[],...previous}=old;
+            bill.audit=[...audit,{...previous,at:new Date().toISOString()}];
+          }
           putBill.run(id,vault.seal(id,bill));
         }
         return id;
@@ -532,6 +576,6 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         if (calendarTasks !== undefined) putPreference.run('calendarTasks', calendarTasks);
       });
     },
-    close() { vault.clear(); db.close(); }
+    close() { pro.clearUndo();vault.clear(); db.close(); }
   };
 }

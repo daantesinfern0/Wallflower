@@ -112,7 +112,8 @@ export function safetyControls({$,api,escape,notify,showFormError,submitDialog,f
       $('#version-help').textContent=rows.length?'Compare earlier saves with the current document. Restoring keeps your current version in history.':
         'No earlier versions yet. Wallflower groups nearby edits and keeps up to 20 versions per document.';
       $('#version-picker').hidden=$('#comparison').hidden=$('#restore-version').hidden=!rows.length;
-      $('#remove-document').hidden=!doc.updated;
+      $('#remove-document').hidden=!doc.updated||doc.finalized;
+      if (doc.finalized) $('#restore-version').hidden=true;
       selector.replaceChildren(...rows.map((row,i)=>new Option(time(row.updated)+' · Version '+(rows.length-i),row.id)));
       versions.showModal();
       if (rows.length) {

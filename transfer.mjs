@@ -1,4 +1,5 @@
-import { randomBytes, scrypt, createCipheriv, createDecipheriv } from 'node:crypto';
+import { randomBytes, scrypt, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
+import { money } from './ui/money.js';
 import { promisify } from 'node:util';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -127,6 +128,22 @@ export function printTreatmentPlan(client, html, date, font = defaultFont) {
   const header = '<header><span class="export-date">Exported ' + escape(date) +
     '</span><h1>Treatment Plan</h1>' + profile + '</header>';
   return printDocument('Treatment Plan', header + noteMarkup(html, true), font, planStyles);
+}
+
+export function receipt(store,id,index) {
+  const data=store.snapshot();
+  if (data.clientSettings.privacy==='on') throw new Error('Turn off privacy mode to create receipts.');
+  const session=data.appointments.find(s=>s.id===id);
+  const p=session?.bill?.payments[index];
+  if (!Number.isInteger(index)||!p||p.refund||new Date(p.day+'T00:00')>new Date()) throw new Error('Choose a received payment.');
+  const owner=store.library.therapist(),client=data.patients.find(c=>c.id===session.patient_id);
+  const number='WF-'+createHash('sha256').update(JSON.stringify([id,index,p,session.bill.currency])).digest('hex').slice(0,14).toUpperCase();
+  const lines=[owner.name,owner.credentials,owner.organization,owner.registration,owner.email,owner.phone,owner.website];
+  const html='<h1>Payment receipt</h1><p>'+number+'</p><h2>'+escape(owner.name)+'</h2><p>'+
+    lines.slice(1).filter(Boolean).map(escape).join('<br>')+'</p><hr><p>Received from '+escape(client.name)+
+    '</p><p>Payment date · '+escape(p.day)+'</p><p>Method · '+escape(p.method||'Unspecified')+
+    '</p><h2>Amount received · '+escape(money(p.amount,session.bill.currency))+'</h2>';
+  return {html,number};
 }
 
 export function printNotes(patient, sessions, font = defaultFont) {
