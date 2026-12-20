@@ -1,3 +1,4 @@
+import { renderIcon } from './icons.js';
 const options = [
   ['sessions','Upcoming sessions','lead',[5,10,15,30,60],'min before'],
   ['overlaps','Appointment overlaps'],
@@ -54,7 +55,7 @@ const when=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-
 const active=i=>!['snoozed','dismissed'].includes(i.status);
 const unread=i=>i.due && !i.status;
 
-export function createNotifications({$,svg,escape,api,money,getData,notify,open,isOpen,isPrivate}) {
+export function createNotifications({$,escape,api,money,getData,notify,open,isOpen,isPrivate}) {
   const inbox=$('#notifications'), drawer=$('#alert-drawer'), quick=$('#quick-alerts');
   const form=$('#reminder-settings');
   form.insertAdjacentHTML('beforeend',settingsMarkup());
@@ -67,7 +68,7 @@ export function createNotifications({$,svg,escape,api,money,getData,notify,open,
   const shown=()=>drawer.matches(':popover-open');
   const close=()=>{ if (shown()) drawer.hidePopover(); };
   const button=(action,title,icon,label='',extra='')=>`<button class="${label?'quiet compact':'icon-button'}" type="button"
-    data-alert="${action}" aria-label="${title}" title="${title}" ${extra}>${icon?svg(icon):''}${label}</button>`;
+    data-alert="${action}" aria-label="${title}" title="${title}" ${extra}>${icon?renderIcon(icon):''}${label}</button>`;
 
   function populate() {
     for (const c of controls) {
@@ -117,7 +118,7 @@ export function createNotifications({$,svg,escape,api,money,getData,notify,open,
     const [icon,,action]=category[i.kind];
     const later=i.status==='snoozed', read=i.status==='read';
     return `<article class="alert-row ${hero?'next-session':''} ${unread(i)?'unread':''}" data-key="${i.key}" data-kind="${i.kind}">
-      <span class="alert-symbol">${svg(icon)}</span>
+      <span class="alert-symbol">${renderIcon(icon)}</span>
       <div class="alert-copy"><strong>${escape(title)}</strong><small>${escape(desc)}</small>
       ${later?'<small>Snoozed until '+when.format(i.until)+'</small>':''}
       ${i.status==='dismissed'?'<small>Clears '+when.format(i.until)+'</small>':''}</div>
@@ -149,7 +150,7 @@ export function createNotifications({$,svg,escape,api,money,getData,notify,open,
       ${count && current==='active'?button('readAll','Mark all as read','check','Mark all as read'):''}
       ${current==='dismissed'?button('clearDismissed','Clear all dismissed notifications','close','Clear all',selected.length?'':'disabled'):''}</div>
       ${current==='dismissed'?'<p class="dismissed-help muted">Dismissed notifications clear after 30 days. Clearing them leaves your records unchanged.</p>':''}
-      <div class="alert-body">${body || '<div class="empty"><span class="empty-icon">'+svg('bell')+'</span><h3>'+
+      <div class="alert-body">${body || '<div class="empty"><span class="empty-icon">'+renderIcon('bell')+'</span><h3>'+
         (current==='active'?'You’re all caught up':'No '+current+' reminders')+'</h3></div>'}</div>`;
     if (panel.firstChild && panelMarkup.get(panel)===markup) return;
     panelMarkup.set(panel,markup);

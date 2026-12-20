@@ -1,3 +1,4 @@
+import { renderIcon } from './icons.js';
 function shift(date, days) {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
@@ -12,7 +13,7 @@ function endDrag() {
   document.querySelector('.task-row.drop-before, .task-row.drop-after')?.classList.remove('drop-before', 'drop-after');
 }
 
-export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline,navigate }) {
+export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate }) {
   const { period } = panel.dataset;
   const weekly = period === 'weekly';
   const step = weekly ? 7 : 1;
@@ -38,8 +39,8 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
   const previous = panel.querySelector('.task-prev');
   const next = panel.querySelector('.task-next');
   const current = panel.querySelector('.task-current');
-  previous.innerHTML = svg('left');
-  next.innerHTML = svg('right');
+  previous.innerHTML = renderIcon('left');
+  next.innerHTML = renderIcon('right');
   previous.setAttribute('aria-label', 'Previous ' + unit);
   next.setAttribute('aria-label', 'Next ' + unit);
   current.textContent = weekly ? 'This week' : 'Today';
@@ -47,7 +48,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
   const form = panel.querySelector('form');
   const input = form.querySelector('input');
   input.setAttribute('aria-label', 'New ' + period + ' task');
-  form.querySelector('button').insertAdjacentHTML('afterbegin', svg('plus'));
+  form.querySelector('button').insertAdjacentHTML('afterbegin', renderIcon('plus'));
 
   function enqueue(action) {
     pending = pending.then(action).catch(error => notify(error.message));
@@ -170,7 +171,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
     const client=row.querySelector('.task-client');
     client.onclick=()=>navigate('clients',task.clientId);
     const deadline=row.querySelector('.task-deadline'), label=row.querySelector('.deadline-label');
-    deadline.innerHTML=svg('clock');
+    deadline.innerHTML=renderIcon('clock');
     function renderDeadline(value) {
       task.deadline=value;
       label.hidden=!value;
@@ -183,7 +184,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
     }
     renderDeadline(task.deadline);
     label.onclick=deadline.onclick=()=>editDeadline(task,renderDeadline);
-    grip.innerHTML = svg('grip');
+    grip.innerHTML = renderIcon('grip');
     grip.setAttribute('aria-label', 'Reorder ' + task.text);
     grip.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -196,7 +197,7 @@ export function createTaskPanel(panel, { api, notify, svg, localDay, dateFor, ed
     box.setAttribute('aria-label', task.text);
     text.value = task.text;
     text.setAttribute('aria-label', 'Edit ' + period + ' task');
-    remove.innerHTML = svg('close');
+    remove.innerHTML = renderIcon('close');
     let timer;
 
     function save() {

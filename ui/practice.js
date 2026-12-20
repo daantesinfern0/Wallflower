@@ -1,4 +1,5 @@
-export function createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy, changed }) {
+import { renderIcon } from './icons.js';
+export function createPractice({ $, api, byClient, escape, submitDialog, showFormError, notify, copy, changed }) {
   const setup = $('#therapist-dialog'), form = $('#therapist-form'), fields = form.elements;
   function practiceType() {
     const organization = fields.practice.value === 'Organization';
@@ -151,7 +152,7 @@ export function createPractice({ $, api, byClient, escape, svg, submitDialog, sh
       </button>
       ${shared?'<button class="quiet compact" data-link="'+item.id+'">'+(item.linked?'Unlink':'Link to client')+'</button>':''}
       ${item.url ? '<a href="'+escape(item.url)+'" target="_blank" rel="noopener noreferrer" title="'+escape(item.url)+'">Open article ↗</a>' : ''}
-    </div>`).join('') || '<p class="resource-empty muted">'+svg('folder')+
+    </div>`).join('') || '<p class="resource-empty muted">'+renderIcon('folder')+
       (query ? 'No matching resources.' : 'Add a research note, an article link, a file or a signed consent form.')+'</p>';
   }
   async function openResources(id) {

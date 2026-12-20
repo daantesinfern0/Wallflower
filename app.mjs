@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openVault } from './vault.mjs';
 import { backupService } from './backups.mjs';
 import { receipt } from './transfer.mjs';
+import { iconFiles } from './ui/icons.js';
 import { fileURLToPath } from 'node:url';
 import { workspaceAccess } from './access.mjs';
 import { fontAssets, fontStyles } from './typography.mjs';
@@ -47,6 +48,7 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
   ['safety.js', ['safety.js', 'text/javascript; charset=utf-8']],
   ['schedule.js',['schedule.js','text/javascript; charset=utf-8']],
   ['professional.js',['professional.js','text/javascript; charset=utf-8']],
@@ -68,6 +70,13 @@ const assets = new Map([
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
 assets.set('fonts.css', [fontStyles(), 'text/css; charset=utf-8']);
+const iconRules = [];
+for (const [name,file] of Object.entries(iconFiles)) {
+  const path = 'icons/'+name+'.png';
+  assets.set(path, [readFileSync(new URL('./icons/'+file,import.meta.url)), 'image/png']);
+  iconRules.push('.icon-'+name+' { mask-image: url("'+path+'"); }');
+}
+assets.set('icons.css',[iconRules.join('\n'),'text/css; charset=utf-8']);
 for (const file of ['pdf.mjs','pdf.worker.mjs'])
   assets.set(file,[readFileSync(new URL('./node_modules/pdfjs-dist/build/'+file,import.meta.url)),'text/javascript; charset=utf-8']);
 for (const [path, { bytes }] of fontAssets) assets.set(path, [bytes, 'font/ttf']);

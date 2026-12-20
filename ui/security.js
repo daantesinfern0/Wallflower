@@ -1,3 +1,5 @@
+import { renderIcon } from './icons.js';
+
 export async function copyText(text) {
   if (!window.wallflower) return navigator.clipboard.writeText(text);
   if (!await window.wallflower.copy(text)) throw new Error('Could not copy to the clipboard.');
@@ -38,11 +40,13 @@ function passwordTools(input) {
   wrapper.className='secret-entry';
   input.replaceWith(wrapper);
   button.type='button';
-  button.className='quiet compact';
+  button.className='quiet icon-button';
   function visible(show) {
     input.type=show?'text':'password';
-    button.textContent=show?'Hide':'Show';
-    button.setAttribute('aria-pressed',String(show));
+    button.innerHTML=renderIcon(show?'hidden':'eye');
+    const label=['passphrase','repeat'].includes(input.name)?'backup passphrase':'password';
+    button.title=(show?'Hide ':'Show ')+label;
+    button.setAttribute('aria-label',button.title);
   }
   visible(false);
   button.onclick=()=>visible(input.type==='password');

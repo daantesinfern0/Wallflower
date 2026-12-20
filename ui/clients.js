@@ -1,3 +1,4 @@
+import { renderIcon } from './icons.js';
 import { amount, money, parseFee, paymentMethods, received, validateBill } from './money.js';
 import { localDay } from './payment-report.js';
 
@@ -30,7 +31,7 @@ export function clientRecords(data, now = new Date()) {
   });
 }
 
-export function createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
+export function createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate }) {
   const results = $('#client-results'), search = $('#client-search');
   const filter = $('#client-filter'), sort = $('#client-sort');
@@ -62,7 +63,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     const count = r.count + (r.count === 1 ? ' session' : ' sessions');
     const content = cards
       ? identity(c) + '<span>' + count + '</span>' + metrics(r) + balance(r)
-      : identity(c) + metric('Source',c.source) + metric(count,r.latest ? 'Latest · ' + date(r.latest) : '—') + balance(r) + svg(active ? 'down' : 'right');
+      : identity(c) + metric('Source',c.source) + metric(count,r.latest ? 'Latest · ' + date(r.latest) : '—') + balance(r) + renderIcon(active ? 'down' : 'right');
     return `<button class="client-summary" data-client="${escape(c.id)}" ${cards?'aria-pressed':'aria-expanded'}="${active}">${content}</button>`;
   }
   function sessionRow(s) {
@@ -88,7 +89,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
       ${privateMode() || !bill ? '' : bill.payments.map((p,i)=>`<p class="payment-line">${money(p.amount,bill.currency)} ${p.refund?'refund':p.day>today?'scheduled':'received'} · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}
         ${!p.refund&&p.day<=today?'<button class="quiet compact" data-receipt="'+s.id+'-'+i+'">Receipt PDF</button>':''}</p>`).join('')}
       <div class="visit-actions">${s.cancelled?'':`<button class="quiet compact" data-edit="${s.id}">Edit appointment</button>`}
-        ${!s.cancelled || s.note_updated ? `<button class="quiet compact" data-note="${s.id}">Open notes ${svg('right')}</button>`:''}</div>
+        ${!s.cancelled || s.note_updated ? `<button class="quiet compact" data-note="${s.id}">Open notes ${renderIcon('right')}</button>`:''}</div>
     </article>`;
   }
   function details(r, cards) {
@@ -96,7 +97,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     const visits = r.sessions.filter(s=>!s.cancelled || s.note_updated || s.bill?.payments.length).reverse();
     return `<div class="client-details">
       <section><div class="client-heading">${cards ? identity(c) : '<h3>Client details</h3>'}
-        <button class="quiet compact" data-profile-edit>${svg('edit')} Edit profile</button></div>
+        <button class="quiet compact" data-profile-edit>${renderIcon('edit')} Edit profile</button></div>
         <p>${[c.pronouns,c.age && 'Age '+c.age].filter(Boolean).map(escape).join(' &nbsp; · &nbsp; ')}</p>
         ${privateMode()?'':metric('Contact',c.contact)}
         <div class="pro-actions"><strong class="consent-state">Consent · ${escape(c.care.consent)}</strong>
@@ -106,9 +107,9 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
         ${metric('Concerns',c.concerns)}${metric('Client details',c.details)}
         ${metrics(r)}${metric('Next session',r.next && sessionDate(r.next))}
         <div class="visit-actions"><button class="quiet compact" data-plan>Treatment plan</button>
-        <button class="quiet compact" data-resources>${svg('folder')} Resources</button>
+        <button class="quiet compact" data-resources>${renderIcon('folder')} Resources</button>
         <button class="quiet compact" data-templates>Templates</button>
-        <button class="quiet compact" data-schedule>${svg('plus')} Appointment</button></div>
+        <button class="quiet compact" data-schedule>${renderIcon('plus')} Appointment</button></div>
       </section>
       <section><div class="client-heading"><h3>Session history</h3>${cards ? balance(r) : ''}</div>
         ${visits.map(sessionRow).join('') || '<p class="muted">No sessions to show.</p>'}</section>
@@ -190,7 +191,7 @@ export function createClients({ $, escape, svg, avatar, empty, displayDate, sess
     row.innerHTML = `<label>Amount<input required inputmode="decimal" maxlength="14" name="amount"></label>
       <label>Paid on<input required type="date" name="day"></label>
       <label>Method<select name="method"><option value="">Unspecified</option>${paymentMethods.map(m=>'<option>'+m+'</option>').join('')}</select></label>
-      <button type="button" class="icon-button" aria-label="Remove payment" title="Remove payment">${svg('close')}</button>`;
+      <button type="button" class="icon-button" aria-label="Remove payment" title="Remove payment">${renderIcon('close')}</button>`;
     if (p.refund) {
       row.dataset.refund='yes';
       row.querySelector('label').firstChild.textContent='Refund';

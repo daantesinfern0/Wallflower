@@ -1,3 +1,4 @@
+import { renderIcon } from './icons.js';
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
 import { safetyControls } from './safety.js';
@@ -13,48 +14,12 @@ import { localDay } from './payment-report.js';
 import { defaultFont, fontPairs, isFont } from './fonts.js';
 import { amount, parseFee, currencies, money } from './money.js';
 
-const icons = {
-  lock: '<rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>',
-  shield: '<path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM9 12l2 2 4-5"/>',
-  bell: '<path d="M4 17h16c-3-3-2-5-2-8a6 6 0 0 0-12 0c0 3 1 5-2 8M10 20q2 3 4 0"/>',
-  unread: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
-  payments: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
-  chart: '<path d="M4 4v16h17M9 15V9m5 6V4m5 11v-4"/>',
-  clients: '<circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 4 6"/>',
-  folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/>',
-  rows: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
-  cards: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
-  edit: '<path d="m15 5 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1Z"/>',
-  down: '<path d="m6 9 6 6 6-6"/>',
-  eye: '<path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-  hidden: '<path d="M3 3l18 18M9 5Q16 3 22 12l-3 4M6 7l-4 5q7 11 15 6"/>',
-  check: '<path d="M4 12l5 5L20 6" stroke-width="2.5"/>',
-  grip: '<path stroke-width="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/>',
-  tasks: '<path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/>',
-  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
-  flower: '<path d="M12 9c-5-8-11 0-4 3-7 3-1 11 4 3 5 8 11 0 4-3 7-3 1-11-4-3Z"/><circle cx="12" cy="12" r="1.6"/>',
-  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m3 0h1m3 0h1m-9 3h1m3 0h1"/>',
-  notes: '<path d="M12 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M8 8h8m-8 4h6m-6 4h3m3 5 1-4 5-5 3 3-5 5-4 1Z"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M10 3h4l.6 2.4 2 .9 2.2-1.2 2.8 2.8-1.2 2.2.8 1.9 2 .6v3.5l-2.3.7-.8 1.7 1.1 2.1-2.8 2.1-2-1.4-1.8.7L14 23h-4l-.7-2.1-1.9-.8-2.1 1.4-2.7-2.4 1.1-2.2-.8-1.8-2.1-.5v-3.8l2.1-.5.8-1.8-1.2-2.1 2.7-2.5 2 1.3 2-.8L10 3Z" transform="translate(2 1) scale(.84)"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  left: '<path d="m14 6-6 6 6 6"/>',
-  right: '<path d="m10 6 6 6-6 6"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  highlight: '<path d="m4 16 4 4 3-3 2 1 7-7a2 2 0 0 0 0-3l-4-4a2 2 0 0 0-3 0l-7 7 1 2-3 3Zm4-3 4 4M3 22h18"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
-  numbered: '<path d="m3 5 2-1v6m-2 0h4m-4 5c0-2 4-2 4 0 0 2-4 3-4 5h4m3-13h10m-10 10h10"/>',
-  undo: '<path d="M8 7 4 11l4 4m-4-4h10a5 5 0 0 1 5 5v1"/>'
-};
-
 const $ = selector => document.querySelector(selector);
 const $$ = selector => Array.from(document.querySelectorAll(selector));
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
-const svg = icon => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[icon] + '</svg>';
-for (const element of $$('[data-icon]')) element.innerHTML = svg(element.dataset.icon);
+for (const element of $$('[data-icon]')) element.innerHTML = renderIcon(element.dataset.icon);
 
 const dateFor = key => new Date(key + 'T12:00:00');
 const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
@@ -114,13 +79,13 @@ let lastPulse;
 let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
-const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, svg, localDay, dateFor, editDeadline,navigate }));
-const practice = createPractice({ $, api, byClient, escape, svg, submitDialog, showFormError, notify, copy:copyText,
+const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate }));
+const practice = createPractice({ $, api, byClient, escape, submitDialog, showFormError, notify, copy:copyText,
   async changed(id){await reloadData();if(view==='clients') clients.show(id);else if(view==='notes') renderHistory();} });
-const clients = createClients({ $, escape, svg, avatar, empty, displayDate, sessionDate, practice,
+const clients = createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
-const notifications = createNotifications({ $, svg, escape, api, money, getData:()=>data, notify,
+const notifications = createNotifications({ $, escape, api, money, getData:()=>data, notify,
   open:openReminder, isOpen:()=>workspaceOpen && !locking, isPrivate:()=>data.clientSettings.privacy==='on' });
 
 function insert(name) {
@@ -217,7 +182,7 @@ function avatar(client) {
 }
 
 function empty(icon, headline, detail) {
-  return '<div class="empty"><span class="empty-icon">' + svg(icon) + '</span><h3>' +
+  return '<div class="empty"><span class="empty-icon">' + renderIcon(icon) + '</span><h3>' +
     escape(headline) + '</h3><p>' + escape(detail) + '</p></div>';
 }
 
@@ -458,7 +423,7 @@ async function renderCompletedTasks() {
       if (!day) continue;
       const badge = document.createElement('span');
       badge.className = 'task-pill';
-      badge.innerHTML = svg('check') + 'Tasks';
+      badge.innerHTML = renderIcon('check') + 'Tasks';
       day.querySelector('.day-top').append(badge);
       const originalLabel = day.getAttribute('aria-label');
       function refreshBadge() {
@@ -544,8 +509,8 @@ function renderHistory() {
     (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
     (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') +
     (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div>' +
-    '<div class="profile-tools"><button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + svg('clients') + '</button>' +
-    '<button class="icon-button" id="open-resources" title="Open client resources" aria-label="Open client resources">' + svg('folder') + '</button></div></div>';
+    '<div class="profile-tools"><button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + renderIcon('clients') + '</button>' +
+    '<button class="icon-button" id="open-resources" title="Open client resources" aria-label="Open client resources">' + renderIcon('folder') + '</button></div></div>';
   $('#open-profile').onclick = () => navigate('clients',clientId);
   $('#open-resources').onclick = () => practice.openResources(clientId);
   const sessions = data.appointments.filter(session => session.patient_id === client.id &&
@@ -1061,7 +1026,7 @@ function showPrivacy() {
   const hidden = data.clientSettings.privacy === 'on';
   document.body.classList.toggle('private',hidden);
   const button = $('#privacy');
-  button.innerHTML = svg(hidden?'hidden':'eye');
+  button.innerHTML = renderIcon(hidden?'hidden':'eye');
   button.setAttribute('aria-pressed',String(hidden));
   button.title = hidden ? 'Show contact and payment details' : 'Hide contact and payment details';
   button.setAttribute('aria-label',button.title);
