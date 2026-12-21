@@ -38,7 +38,7 @@
 .resource-item { display: grid; text-align: left; gap: 5px; padding: 14px; border: 0; flex: 1; min-width: 0; }
 .resource-item strong, .resource-item .muted { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .resource-tag { background: var(--soft); font-size: 0.786rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; justify-self: start; }
-.resource-empty { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 42px; background: var(--background); border-radius: 12px; }
+.resource-empty { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 42px; background: var(--background); border-radius: var(--corner); }
 .resource-empty svg { width: 32px; height: 32px; }
 #resource-signed { display: flex; align-items: center; gap: 6px; }
 #resource-signed input { width: 16px; height: 16px; accent-color: var(--tone); }

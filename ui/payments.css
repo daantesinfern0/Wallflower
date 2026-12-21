@@ -11,7 +11,7 @@
 #payment-summary { display: flex; flex-direction: column; gap: 16px; padding: 0 24px 20px; }
 #payment-summary small, .payment-heading span { color: var(--muted); font-size: 0.929rem; line-height: 1.45; }
 .payment-cards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
-.payment-cards > div, .payment-balances { padding: 18px; border-radius: 13px; background: var(--surface); }
+.payment-cards > div, .payment-balances { padding: 18px; border-radius: var(--corner); background: var(--surface); }
 .payment-cards > div { display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .payment-cards span { color: var(--muted); }
 .payment-cards strong { font-size: clamp(22px,2.6cqw,34px); letter-spacing: -.035em; font-weight: 600; margin: 4px 0; }
@@ -20,7 +20,7 @@
 .payment-cards > div:nth-child(2) strong { color: light-dark(#924d10,#f3c795); }
 .payment-columns { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 16px; }
 .payment-block {
-  padding: 18px; border-radius: 13px; border: 1px solid var(--line);
+  padding: 18px; border-radius: var(--corner); border: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 8px; min-width: 0;
 }
 .payment-heading, .payment-line-item { justify-content: space-between; }

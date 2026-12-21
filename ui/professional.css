@@ -10,9 +10,6 @@
 #session-bar #document-state,.consent-state {font-size: 0.857rem;color:var(--accent);font-weight:650}
 #elapsed {margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
 #elapsed.ending {color:var(--danger)}
-#notes.writing {grid-template-columns:minmax(0,1fr)}
-#notes.writing .notes-side {display:none}
-#focus-mode {margin-left:auto}
 .editor-toolbar,.appointment-actions,.visit-actions,.calendar-toolbar {flex-wrap:wrap}
 #pro-dialog,#preview-dialog {width:min(740px,94vw)}
 #pro-content,.pro-stack,#care-details[open] {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}

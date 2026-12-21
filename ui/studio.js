@@ -10,9 +10,9 @@ const categories = [
 const shortcuts = [
   ['Ctrl+K','Search workspace'],['Ctrl+F','Search current section'],['Ctrl+N','New appointment'],
   ['Ctrl+Shift+N','New client'],['Ctrl+T','New daily task'],['Ctrl+S','Save note or task'],
-  ['Ctrl+,','Settings'],['Ctrl+1–7','Switch sections in sidebar order'],['Ctrl+Shift+F','Focus writing'],
+  ['Ctrl+,','Settings'],['Ctrl+1–7','Switch sections in sidebar order'],['Ctrl+Shift+F','Toggle client panel'],
   ['Ctrl+L','Lock workspace'],['Ctrl+Shift+H','Hide workspace'],['Ctrl++ / − / 0','Increase, decrease or reset text size'],
-  ['Esc','Close dialog or leave focus mode'],['F1','Keyboard shortcuts']
+  ['Esc','Close dialog or show client panel'],['F1','Keyboard shortcuts']
 ];
 const cap = s=>s[0].toUpperCase()+s.slice(1);
 const select = (key,label,names=options[key].map(cap)) =>
@@ -41,7 +41,7 @@ export function setupStudio($,save) {
     toggle('motion','Reduce motion')+'<button class="quiet" type="button" id="show-keys">Keyboard shortcuts</button>');
   add('About','Wallflower','<p>Version 0.1.0 · Offline desktop workspace</p><p class="muted">Typeface families are bundled under the SIL Open Font License. Licence files are included in the fonts folder.</p>');
   form.append($('#settings-status'));
-  form.insertAdjacentHTML('beforeend',`<div class="type-sample"><h2>Session notes</h2><p>Taking a short walk after work made it easier to settle into the evening.</p><strong>${renderIcon('notes')} Treatment Plan</strong></div>`);
+  form.insertAdjacentHTML('beforeend',`<div class="type-sample"><h2>Session notes</h2><p>Taking a short walk after work made it easier to settle into the evening.</p><strong>${renderIcon('pin')} Treatment Plan</strong></div>`);
   const blocks=[...document.querySelectorAll('#settings-form > fieldset, .settings-panel > .security-settings')];
   nav.innerHTML=categories.map(([name,icon])=>`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
   const keywords={Security:'clipboard capture password recovery key Windows Hello',Appearance:'font color accent typography dark light text size '+fontPairs.map(p=>p.heading+' '+p.body).join(' '),
@@ -81,6 +81,10 @@ export function setupStudio($,save) {
   $('#show-keys').onclick=()=>help.showModal();
   function paint(){
     for(const key of ['density','width','motion','contrast','tips']) root.dataset[key]=prefs[key];
+    const expanded=prefs.clientPanel==='on';
+    $('#client-panel').hidden=!expanded;
+    $('#toggle-client-panel').setAttribute('aria-expanded',String(expanded));
+    $('#toggle-client-panel .panel-label').textContent=expanded?'Hide client panel':'Show client panel';
     const agenda=prefs.agenda==='on';
     $('#day-panel').hidden=!agenda;
     $('#toggle-agenda').setAttribute('aria-expanded',String(agenda));
@@ -115,6 +119,11 @@ export function setupStudio($,save) {
     paint();
     save();
   }
+  $('#toggle-client-panel').onclick=()=>change('clientPanel',prefs.clientPanel==='on'?'off':'on');
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!event.defaultPrevented&&!$('#notes').hidden&&!document.querySelector('dialog[open]'))
+      change('clientPanel','on');
+  });
   $('#client-sort').addEventListener('change',event=>change('clientOrder',event.target.value));
   setupHints();
   show('Appearance');
@@ -127,7 +136,7 @@ function setupHints(){
   hint.id='button-tip';
   hint.setAttribute('role','tooltip');
   document.body.append(hint);
-  const keys={'new-appointment':'Ctrl+N','new-client':'Ctrl+Shift+N','save-note':'Ctrl+S','focus-mode':'Ctrl+Shift+F'};
+  const keys={'new-appointment':'Ctrl+N','new-client':'Ctrl+Shift+N','save-note':'Ctrl+S','toggle-client-panel':'Ctrl+Shift+F'};
   let target,delay;
   function hide(){
     clearTimeout(delay);

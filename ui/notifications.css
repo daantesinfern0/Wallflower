@@ -24,7 +24,7 @@
   display: flex; gap: 14px; align-items: center; padding: 16px 12px; --alert-color:light-dark(var(--accent),color-mix(in srgb,var(--tone) 60%,white));
 }
 .alert-row+.alert-row { border-top: 1px solid var(--line); }
-.alert-row.next-session { border-radius: 12px; background: var(--soft); padding: 19px 14px; }
+.alert-row.next-session { border-radius: var(--corner); background: var(--soft); padding: 19px 14px; }
 .alert-row.next-session+.alert-row { border: none; }
 .alert-row:is([data-kind=overlap],[data-kind=partial],[data-kind=unpaid],[data-kind=fee]) { --alert-color:light-dark(#894811,#f3c795); }
 .alert-row:is([data-kind=note],[data-kind=plan],[data-kind=task],[data-kind=deadline]) { --alert-color:var(--task-ink); }

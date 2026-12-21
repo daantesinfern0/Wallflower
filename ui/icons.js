@@ -13,6 +13,8 @@ export const iconFiles = {
 };
 
 const icons = {
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="panel-arrow" d="m16 9-3 3 3 3"/>',
+  pin: '<path d="M8 3h8l-1 7 4 4v1H5v-1l4-4zM12 15v6"/>',
   columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   unread: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',

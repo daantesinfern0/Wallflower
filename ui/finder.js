@@ -160,7 +160,7 @@ export function installFinder({$,api,studio,notify,notifications,taskPanels,curr
     if(e.repeat)return;
     if(key==='k')return open();
     if(key==='f'){
-      if(e.shiftKey){if(view==='notes')$('#focus-mode').click();return;}
+      if(e.shiftKey){if(view==='notes')$('#toggle-client-panel').click();return;}
       const field={calendar:'#search',clients:'#client-search',settings:'#settings-find'}[view];
       if(field){$(field).focus();$(field).select();return;}
       return open(view==='notes'&&!$('#pinned-plan').hidden&&$('#pinned-plan').getAttribute('aria-pressed')==='true'?'Plans':scoped[view]);

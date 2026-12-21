@@ -75,12 +75,6 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
   }
   $('#custom-note').onclick=()=>templates(true);
   $('#manage-notes').onclick=()=>templates(false);
-  function focus(value) {
-    $('#notes').classList.toggle('writing',value);
-    $('#focus-mode').setAttribute('aria-pressed',String(value));
-  }
-  $('#focus-mode').onclick=()=>focus(!$('#notes').classList.contains('writing'));
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')) focus(false);});
   function status(s) {return s?.visit?.amended?.length?'Amended':s?.visit?.finalized?'Finalized':'Draft';}
   const date=value=>new Date(value).toLocaleString();
   const client=id=>getData().patients.find(c=>c.id===id);
