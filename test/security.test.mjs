@@ -30,7 +30,7 @@ function populate(s) {
   s.addTask('daily','2026-01-01','Synthetic action');
   s.saveBill(id,{currency:'INR',fee:5500,payments:[{amount:1000,method:'Cash',day:'2026-01-01'}]});
   s.library.resources(client.newId,{action:'add',title:'Example resource',notes:'Example attachment'});
-  s.savePreferences('light','sage','on','candara');
+  s.savePreferences('light','sage','on','plex');
   return id;
 }
 function checkFiles(dir,values) {
@@ -82,6 +82,7 @@ test('password, recovery and Hello wrapping are independent and database plus WA
   const reopened=open();
   try {
     assert.equal(reopened.status().appearance.theme,'light');
+    assert.equal(reopened.status().appearance.font,'plex');
     await reopened.unlock(reset,valid);
     assert.equal(reopened.options.idle,1);
     assert.equal(reopened.store.snapshot().appointments[0].bill.fee,5500);

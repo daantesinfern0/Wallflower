@@ -21,7 +21,7 @@ function open() {
   local.webRequest.onBeforeRequest(({url:address},done)=>{
     done({cancel:!address.startsWith(url) && !address.startsWith('blob:'+new URL(url).origin+'/') && !address.startsWith('data:')});
   });
-  win=new BrowserWindow({width:1360,height:850,minWidth:970,minHeight:630,backgroundColor:'#191b19',
+  win=new BrowserWindow({width:1360,height:850,minWidth:970,minHeight:630,backgroundColor:'#15181d',
     autoHideMenuBar:true,show:false,title:'Wallflower',webPreferences:{session:local,
       sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,spellcheck:false,
       devTools:false,preload:join(__dirname,'preload.cjs')}});

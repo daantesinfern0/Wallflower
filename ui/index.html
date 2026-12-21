@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-accent="lavender">
+<html lang="en" data-theme="studio" data-accent="mulberry" data-font="plex">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="practice.css">
   <link rel="stylesheet" href="security.css">
   <link rel="stylesheet" href="professional.css">
+  <link rel="stylesheet" href="studio.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
@@ -19,6 +20,7 @@
     <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
     <div class="workspace-status">
       <button id="return-session" hidden class="quiet compact">Return to session</button>
+      <button id="global-find" title="Search workspace (Ctrl+K)" aria-label="Search workspace"><span data-icon="search"></span><span>Search</span><kbd>Ctrl K</kbd></button>
       <button id="quick-alerts" class="icon-button alert-bell" title="Quick notifications" aria-label="Quick notifications" popovertarget="alert-drawer" aria-expanded="false"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
       <button id="shield-now" class="icon-button" title="Hide workspace (Ctrl+Shift+H)" aria-label="Hide workspace" data-icon="shield"></button>
       <button id="quick-lock" class="icon-button" title="Lock (Ctrl+L)" aria-label="Lock workspace" data-icon="lock"></button>
@@ -72,7 +74,7 @@
       <section class="panel calendar-panel" aria-label="Month calendar">
         <header class="section-header calendar-header">
           <div><h1>Calendar</h1><p class="muted">Your appointments and sessions</p></div>
-          <div class="pro-actions"><button id="week-toggle" class="quiet" aria-pressed="false">Week</button>
+          <div class="pro-actions"><button class="icon-button" id="toggle-agenda" aria-controls="day-panel" aria-label="Show or hide day schedule" title="Show or hide day schedule" aria-expanded="true" data-icon="columns"></button><button id="week-toggle" class="quiet" aria-pressed="false">Week</button>
           <button id="new-appointment" class="primary"><span data-icon="plus"></span>New appointment</button></div>
         </header>
         <div class="calendar-toolbar">
@@ -84,12 +86,12 @@
             </div>
             <button id="today" class="quiet">Today</button>
           </div>
-          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Search clients or sessions"></label>
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Find a session"></label>
         </div>
         <div id="month-grid" class="month-grid"></div>
         <div id="search-results" class="search-results" hidden></div>
       </section>
-      <aside class="panel agenda" aria-label="Appointments for selected day">
+      <aside id="day-panel" class="panel agenda" aria-label="Appointments for selected day">
         <header class="side-heading">
           <p class="muted" id="day-weekday"></p>
           <h2 id="day-label"></h2>
@@ -101,22 +103,7 @@
     </main>
     <main id="notes" class="view split" hidden>
       <section class="panel editor-panel" aria-label="Session note">
-        <div class="editor-toolbar" role="group" aria-label="Text formatting">
-          <button type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
-          <button type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
-          <button type="button" data-format="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
-          <button type="button" data-format="highlight" title="Highlight" aria-label="Highlight" data-icon="highlight"></button>
-          <span class="tool-divider"></span>
-          <button type="button" data-format="heading" title="Heading" aria-label="Heading">H</button>
-          <button type="button" data-format="insertUnorderedList" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
-          <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list" data-icon="numbered"></button>
-          <button type="button" data-format="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
-          <span class="tool-divider template-divider"></span>
-          <button type="button" class="template-button" data-template="SOAP" title="Insert SOAP template">SOAP</button>
-          <button type="button" class="template-button" data-template="DAP" title="Insert DAP template">DAP</button>
-          <button class="template-button" id="custom-note">Templates</button>
-          <button class="template-button" id="focus-mode" aria-pressed="false" title="Hide or show client details (Esc)">Focus</button>
-        </div>
+
         <div id="note-empty" class="empty">
           <span class="empty-icon" data-icon="notes"></span>
           <h2>Choose a session</h2>
@@ -136,6 +123,22 @@
             <button id="save-note" class="primary">Save note</button>
             <button class="icon-button" data-transfer="session-pdf" data-icon="download" title="Export session PDF" aria-label="Export session PDF"></button>
             <button class="icon-button" data-transfer="plan-pdf" data-icon="download" title="Export treatment plan PDF" aria-label="Export treatment plan PDF" hidden></button>
+          </div>
+          <div class="editor-toolbar" role="group" aria-label="Text formatting">
+            <button type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+            <button type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+            <button type="button" data-format="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+            <button type="button" data-format="highlight" title="Highlight" aria-label="Highlight" data-icon="highlight"></button>
+            <span class="tool-divider"></span>
+            <button type="button" data-format="heading" title="Heading" aria-label="Heading">H</button>
+            <button type="button" data-format="insertUnorderedList" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
+            <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list" data-icon="numbered"></button>
+            <button type="button" data-format="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
+            <span class="tool-divider template-divider"></span>
+            <button type="button" class="template-button" data-template="SOAP" title="Insert SOAP template">SOAP</button>
+            <button type="button" class="template-button" data-template="DAP" title="Insert DAP template">DAP</button>
+            <button class="template-button" id="custom-note">Templates</button>
+            <button class="template-button" id="focus-mode" aria-pressed="false" title="Hide or show client details (Esc)">Focus</button>
           </div>
           <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Session note" data-placeholder="Add a note here…"></div>
           <footer id="note-status" class="note-status muted" role="status"></footer>
@@ -190,42 +193,42 @@
       <div id="payment-summary"></div>
     </main>
     <main id="settings" class="view" hidden>
+      <aside class="settings-menu"><h2>Settings</h2>
+        <label class="search"><span data-icon="search"></span><input id="settings-find" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off"></label>
+        <nav aria-label="Settings categories"></nav>
+        <p class="muted" role="status" id="settings-match"></p>
+      </aside>
       <section class="panel settings-panel">
-        <header class="section-header"><div><h1>Settings</h1><p class="muted">Make the workspace feel comfortable to use.</p></div></header>
+        <header class="section-header"><div><h1 id="settings-title">Appearance</h1></div></header>
         <form id="settings-form">
-          <fieldset>
+          <fieldset data-group="Therapist profile">
             <legend>Therapist profile</legend>
             <p class="muted">Your professional details and practice policies fill in welcome emails and consent forms.</p>
             <button type="button" class="quiet" id="edit-therapist">Edit therapist profile</button>
           </fieldset>
-          <fieldset>
+          <fieldset data-group="Appearance">
             <legend>Theme</legend>
             <div class="theme-options">
+              <label><input type="radio" name="theme" value="studio"><span class="theme-preview preview-studio"><i></i><i></i></span>Studio dark</label>
               <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
-              <label><input type="radio" name="theme" value="dark"><span class="theme-preview preview-dark"><i></i><i></i></span>Dark</label>
+              <label><input type="radio" name="theme" value="dark"><span class="theme-preview preview-dark"><i></i><i></i></span>Forest dark</label>
               <label><input type="radio" name="theme" value="system"><span class="theme-preview preview-system"><i></i><i></i></span>System</label>
             </div>
           </fieldset>
-          <fieldset>
+          <fieldset data-group="Appearance">
             <legend>Accent color</legend>
-            <div class="accent-options">
-              <label><input type="radio" name="accent" value="sage"><span class="swatch sage"></span>Sage</label>
-              <label><input type="radio" name="accent" value="slate"><span class="swatch slate"></span>Slate</label>
-              <label><input type="radio" name="accent" value="clay"><span class="swatch clay"></span>Clay</label>
-              <label><input type="radio" name="accent" value="lavender"><span class="swatch lavender"></span>Lavender</label>
-            </div>
+            <div class="accent-options"></div>
           </fieldset>
-          <fieldset>
-            <legend>Fonts</legend>
-            <p class="muted" id="font-help">The first font is for headings and the second is for body text and controls.</p>
-            <div class="font-options" aria-describedby="font-help"></div>
+          <fieldset data-group="Appearance">
+            <legend>Typography</legend>
+            <select name="font" aria-label="Font pairing"></select>
           </fieldset>
-          <fieldset>
+          <fieldset data-group="Calendar">
             <legend>Calendar</legend>
             <label class="calendar-option"><input type="checkbox" name="calendarTasks" checked>Show completed tasks on the calendar</label>
             <p class="muted">Completed daily tasks leave your list after 12 hours and weekly tasks after 18 hours. Turn this on to see them on the calendar on the day you checked them off.</p>
           </fieldset>
-          <fieldset>
+          <fieldset data-group="Payments">
             <legend>Session fees</legend>
             <div class="form-row fee-settings">
               <label>Currency<select name="currency"></select></label>
@@ -233,19 +236,21 @@
             </div>
             <p class="muted">Applies to new appointments and the linked fee on consent forms. Existing appointments, payments and signed files stay unchanged.</p>
           </fieldset>
-          <fieldset>
+          <fieldset data-group="Privacy">
             <legend>Privacy</legend>
             <label class="calendar-option"><input name="privacy" type="checkbox">Hide contact details, fees and payments</label>
             <p class="muted">Use the eye in the top bar to switch this on or off. Notes and exported documents stay unchanged.</p>
           </fieldset>
-          <fieldset id="reminder-settings"><legend>Notifications</legend></fieldset>
+          <fieldset data-group="Notifications" id="reminder-settings"><legend>Notifications</legend></fieldset>
           <p id="settings-status" class="muted" role="status"></p>
         </form>
-        <section class="security-settings"><h2>Calendar and notes</h2>
+        <section class="security-settings" data-group="Calendar"><h2>Schedule</h2>
           <div class="security-actions"><button id="hours" class="quiet">Working hours and scheduling</button>
+          </div></section>
+        <section class="security-settings" data-group="Notes"><h2>Templates</h2><div class="security-actions">
           <button id="manage-notes" class="quiet">Note templates and default</button></div>
         </section>
-        <section class="security-settings"><h2>Backup and restore</h2>
+        <section class="security-settings" data-group="Backup &amp; recovery"><h2>Backup and restore</h2>
           <p class="muted">Encrypted backups include client records, resources, note versions, the recycle bin and your therapist profile. Keep a copy on a separate drive. Create a verified backup before installing an update.</p>
           <div id="backup-health" hidden>
             <strong id="backup-state"></strong>
@@ -265,14 +270,14 @@
             <button class="quiet" data-transfer="stop-backups" hidden>Turn off</button>
           </div>
         </section>
-        <section class="security-settings"><h2>Recycle bin</h2>
+        <section class="security-settings" data-group="Storage"><h2>Recycle bin</h2>
           <p class="muted">Recover deleted profiles, resources, notes and treatment plans, or return removed appointments to the calendar. Emptying the bin leaves existing backups and exported files unchanged.</p>
           <div class="security-actions">
             <label class="bin-days">Keep items for <select id="bin-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label>
             <button class="quiet" id="open-bin">Open recycle bin</button>
           </div>
         </section>
-        <section class="security-settings" aria-labelledby="security-heading">
+        <section class="security-settings" data-group="Security" aria-labelledby="security-heading">
           <h2 id="security-heading">Password and lock</h2>
           <p class="muted">Your local database is encrypted. Lock with Ctrl+L or hide everything with Ctrl+Shift+H.</p>
           <div class="security-actions">

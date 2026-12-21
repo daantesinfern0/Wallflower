@@ -158,6 +158,12 @@ export function clientLibrary(db, vault, defaults) {
   }
   return {
     therapist, saveProfile, document, documents,
+    *searchable() {
+      for(const row of db.prepare("SELECT client_id,id,metadata FROM client_documents WHERE id!='@care' UNION ALL SELECT NULL,id,metadata FROM shared_documents").iterate()){
+        const {client_id:client,id,metadata}=row;
+        yield {client,id,template:isTemplate(id),...vault.open(key(client,id),metadata)};
+      }
+    },
     list,
     care(client,value) {
       if (value!==undefined) {

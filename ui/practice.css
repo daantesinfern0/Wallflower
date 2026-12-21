@@ -2,11 +2,11 @@
 #therapist-dialog .dialog-heading { justify-content: start; gap: 12px; }
 #therapist-dialog .dialog-body { padding: 20px; gap: 16px; }
 #therapist-dialog .form-row { gap: 12px; }
-#therapist-dialog .muted, #resources-dialog .muted, #template-help { font-size: 13px; line-height: 1.5; }
+#therapist-dialog .muted, #resources-dialog .muted, #template-help { font-size: 0.929rem; line-height: 1.5; }
 #therapist-dialog details, #setup-password { border-top: 1px solid var(--line); padding-top: 14px; }
 #therapist-dialog details[open], #setup-password { display: grid; gap: 10px; }
 #therapist-dialog details .form-row { margin-block: 10px; }
-#therapist-dialog summary, #template-editor summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+#therapist-dialog summary, #template-editor summary { cursor: pointer; font-weight: 600; font-size: 0.929rem; }
 #therapist-dialog .dialog-footer, #resource-dialog .dialog-footer { position: sticky; bottom: 0; }
 #edit-therapist { margin-top: 10px; }
 #templates-dialog, #resources-dialog { width: min(780px, 94vw); }
@@ -19,8 +19,8 @@
   padding: 24px; background: var(--background); border-radius: 10px; border: 1px solid var(--line);
 }
 #template-preview :is(div,li) { white-space: pre-wrap; }
-#template-preview h1 { font-size: 25px; border-bottom: 1px solid var(--tone); padding-bottom: 8px; }
-#template-preview h2 { margin-bottom: 6px; font-size: 18px; }
+#template-preview h1 { font-size: 1.786rem; border-bottom: 1px solid var(--tone); padding-bottom: 8px; }
+#template-preview h2 { margin-bottom: 6px; font-size: 1.286rem; }
 #template-preview .space { height: 14px; }
 #template-preview li { margin-left: 20px; }
 #template-preview table { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -34,10 +34,10 @@
 .resource-tools .primary { flex: none; }
 #resource-list { display: grid; gap: 8px; overflow: auto; max-height: 59dvh; }
 .resource-row { border: 1px solid var(--line); border-radius: 10px; }
-.resource-row a { flex: none; margin-right: 14px; color: var(--ink); font-size: 13px; }
+.resource-row a { flex: none; margin-right: 14px; color: var(--ink); font-size: 0.929rem; }
 .resource-item { display: grid; text-align: left; gap: 5px; padding: 14px; border: 0; flex: 1; min-width: 0; }
 .resource-item strong, .resource-item .muted { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.resource-tag { background: var(--soft); font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; justify-self: start; }
+.resource-tag { background: var(--soft); font-size: 0.786rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; justify-self: start; }
 .resource-empty { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 42px; background: var(--background); border-radius: 12px; }
 .resource-empty svg { width: 32px; height: 32px; }
 #resource-signed { display: flex; align-items: center; gap: 6px; }

@@ -89,9 +89,9 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
     editing(false);
     if (opening) templates.showModal();
   }
-  async function openTemplates(id) {
+  async function openTemplates(id,which='email') {
     try {
-      await loadTemplate('email','read',id);
+      await loadTemplate(which,'read',id);
     } catch (error) { notify(error.message); }
   }
   for (const tab of tabs) tab.onclick = ()=>{
@@ -136,9 +136,10 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
     folders.replaceChildren(new Option('All folders',''),...[...all].sort().map(v=>new Option(v,v)));
     if (all.has(old)) folders.value=old;
     $('#storage-used').textContent=size(items.reduce((sum,i)=>sum+(!shared&&i.shared?0:i.size||0),0))+' stored';
+    $('#library-switch').hidden=clientId===null;
     $('#library-switch').textContent=shared?'Client folder':'Shared library';
     $('#shared-help').hidden=!shared;
-    $('#resources-heading').textContent=shared?'Shared library · '+byClient(clientId).name:'Resources · '+byClient(clientId).name;
+    $('#resources-heading').textContent=clientId===null?'Shared library':shared?'Shared library · '+byClient(clientId).name:'Resources · '+byClient(clientId).name;
     const matches = items.filter(item=>(!type.value||type.value===category(item))&&
       (!folders.value||(paths(item).join('/')+'/').startsWith(folders.value+'/'))&&
       [category(item),item.title,item.notes,item.filename,item.url,item.folder,item.tags]
@@ -150,23 +151,24 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
         <small>${escape([item.folder,item.tags,item.received,item.version].filter(Boolean).join(' · '))}</small>
         <span class="muted">${escape([item.filename !== item.title && item.filename,item.notes.slice(0,160)].filter(Boolean).join(' · ') || item.url || 'Open to download')}</span>
       </button>
-      ${shared?'<button class="quiet compact" data-link="'+item.id+'">'+(item.linked?'Unlink':'Link to client')+'</button>':''}
+      ${shared&&clientId!==null?'<button class="quiet compact" data-link="'+item.id+'">'+(item.linked?'Unlink':'Link to client')+'</button>':''}
       ${item.url ? '<a href="'+escape(item.url)+'" target="_blank" rel="noopener noreferrer" title="'+escape(item.url)+'">Open article ↗</a>' : ''}
     </div>`).join('') || '<p class="resource-empty muted">'+renderIcon('folder')+
       (query ? 'No matching resources.' : 'Add a research note, an article link, a file or a signed consent form.')+'</p>';
   }
-  async function openResources(id) {
+  async function openResources(id,resource,common=false) {
     try {
-      const result = await api('resources','POST',{clientId:id,action:'list'});
+      const result = await api('resources','POST',{clientId:id,action:'list',shared:common});
       if (folder.open) return;
       clientId = id;
-      shared=false;
+      shared=common;
       type.value=folders.value='';
       items = result;
       search.value = '';
-      $('#resources-heading').textContent = 'Resources · '+byClient(id).name;
       render();
       folder.showModal();
+      const item=items.find(i=>i.id===resource);
+      if(item)openEntry(item);
     } catch (error) { notify(error.message); }
   }
   search.oninput = render;

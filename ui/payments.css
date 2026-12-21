@@ -6,10 +6,10 @@
 }
 #payments .section-header { flex-wrap: wrap; }
 .payment-period, .payment-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
-#payment-month { min-width: 142px; text-align: center; font-size: 16px; }
+#payment-month { min-width: 142px; text-align: center; font-size: 1.143rem; }
 #payment-currency { background: var(--surface); padding: 7px; }
 #payment-summary { display: flex; flex-direction: column; gap: 16px; padding: 0 24px 20px; }
-#payment-summary small, .payment-heading span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+#payment-summary small, .payment-heading span { color: var(--muted); font-size: 0.929rem; line-height: 1.45; }
 .payment-cards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
 .payment-cards > div, .payment-balances { padding: 18px; border-radius: 13px; background: var(--surface); }
 .payment-cards > div { display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
@@ -39,8 +39,8 @@
 #payment-summary [aria-pressed=true] { background: var(--soft); border-color: var(--tone); }
 .payment-balances { display: grid; grid-template-columns: 1.2fr 1fr 1fr; align-items: center; gap: 12px; }
 .payment-balances > div + div { border-left: 1px solid var(--line); padding-left: 18px; }
-.payment-balances strong { display: block; font-size: 18px; }
-.payment-balances h3 { font-size: 17px; }
+.payment-balances strong { display: block; font-size: 1.286rem; }
+.payment-balances h3 { font-size: 1.214rem; }
 .payment-reconciliation { text-align: center; }
 .payment-calendar { gap: 4px; }
 .payment-calendar .payment-heading { padding: 7px 3px; }
@@ -64,13 +64,13 @@
 @container (max-width: 1050px) {
   #payments .section-header { gap: 10px; padding: 16px; }
   #payment-summary { padding: 0 16px 16px; gap: 12px; }
-  #payment-summary small, .payment-heading span { font-size: 12px; }
+  #payment-summary small, .payment-heading span { font-size: 0.857rem; }
   #payments [data-transfer] span + span { display: none; }
   #payments .client-actions, .payment-period { gap: 6px; }
-  #payments .layout-choice button, #payments .quiet { padding: 7px 9px; font-size: 12px; }
-  #payment-month { min-width: 130px; font-size: 15px; }
+  #payments .layout-choice button, #payments .quiet { padding: 7px 9px; font-size: 0.857rem; }
+  #payment-month { min-width: 130px; font-size: 1.071rem; }
   .payment-cards > div, .payment-balances, .payment-block { padding: 13px; }
-  .payment-block h2 { font-size: 18px; }
+  .payment-block h2 { font-size: 1.286rem; }
   .payment-columns, .payment-cards { gap: 10px; }
 }
 @container (max-width: 800px) {

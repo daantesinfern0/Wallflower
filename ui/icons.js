@@ -13,6 +13,7 @@ export const iconFiles = {
 };
 
 const icons = {
+  columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   unread: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   chart: '<path d="M4 4v16h17M9 15V9m5 6V4m5 11v-4"/>',

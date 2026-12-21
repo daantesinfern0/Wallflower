@@ -1,5 +1,5 @@
 #protection-form { display:grid; gap:12px; margin-block:8px; }
-#protection-form label, .dialog-body .key-ack { display:flex; gap:10px; align-items:center; font-size:14px; }
+#protection-form label, .dialog-body .key-ack { display:flex; gap:10px; align-items:center; font-size: 1rem; }
 #protection-form select { margin-left:auto; min-width:146px; padding:7px; background:var(--panel); }
 #protection-form input, .dialog-body .key-ack input { width:16px; height:16px; accent-color:var(--tone); margin:0; }
 .secret-entry { display:flex; align-items:center; gap:5px; min-width:0; }

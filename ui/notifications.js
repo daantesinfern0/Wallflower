@@ -282,6 +282,22 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
   window.addEventListener('focus',changed);
   return {
     start:refresh,changed,flush:()=>pending, render,
+    searchable(){
+      if(!feed || feed.privateMode || isPrivate())return [];
+      return feed.items.filter(i=>(!i.appointment||byAppointment(i.appointment))&&(!i.other||byAppointment(i.other))).map(i=>{
+        const {title,desc,tag}=details(i,false);
+        return {kind:'Notifications',title,snippet:[title,desc,tag].join(' '),key:i.key};
+      });
+    },
+    reveal(key){
+      const item=feed?.items.find(i=>i.key===key);
+      if(!item)return;
+      filter=active(item)?'active':item.status;
+      render();
+      const row=[...inbox.querySelectorAll('[data-key]')].find(r=>r.dataset.key===key);
+      row?.scrollIntoView({block:'center'});
+      row?.querySelector('button')?.focus();
+    },
     view(){close();render();if(!inbox.hidden) refresh();},
     overlaps:()=>feed?.settings.overlaps ?? true,
     stop(){clearTimeout(timer);clearTimeout(dirtyTimer);close();feed=null;lastDue=null;drawer.replaceChildren();inbox.replaceChildren();panelMarkup.delete(inbox);panelMarkup.delete(drawer);}

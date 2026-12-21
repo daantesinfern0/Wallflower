@@ -1,3 +1,6 @@
+import { setupStudio } from './studio.js';
+import { installFinder } from './finder.js';
+import { shortDate } from './preferences.js';
 import { renderIcon } from './icons.js';
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
@@ -22,8 +25,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 for (const element of $$('[data-icon]')) element.innerHTML = renderIcon(element.dataset.icon);
 
 const dateFor = key => new Date(key + 'T12:00:00');
-const displayDate = (key, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
-  dateFor(key).toLocaleDateString('en-GB', options);
+const displayDate = (key, options) => options ? dateFor(key).toLocaleDateString('en-GB', options) : shortDate(key,studio.prefs.dateStyle);
 const byClient = id => data.patients.find(client => client.id === id);
 const byAppointment = id => data.appointments.find(session => session.id === Number(id));
 const timeRange = session => timeLabel(session.start,data.schedule) + '–' + timeLabel(session.end,data.schedule);
@@ -102,6 +104,7 @@ async function openReminder(item) {
   if (item.kind==='settings' || item.kind==='backup' || item.kind==='backupFailure') {
     await navigate('settings');
     if (view!=='settings') return;
+    studio.show(item.kind==='settings'?'Notifications':'Backup & recovery');
     if (item.kind==='backup') $('[data-transfer="backup"]').click();
     else if (item.kind==='backupFailure') $('#backup-health').scrollIntoView({block:'center'});
     else $('#reminder-settings').scrollIntoView({block:'start'});
@@ -112,7 +115,7 @@ async function openReminder(item) {
     notifications.changed();
   } else if (item.kind==='overlap') {
     await navigate('calendar');
-    if (view==='calendar') { $('#search').value=''; selectDay(s.day); }
+    if (view==='calendar') { studio.change('agenda','on'); $('#search').value=''; selectDay(s.day); }
   } else if (['partial','unpaid','fee'].includes(item.kind)) {
     if (data.clientSettings.privacy==='on') return;
     await navigate('clients',s.patient_id);
@@ -160,14 +163,14 @@ async function api(route, method = 'GET', body) {
   return result;
 }
 
-function notify(message,undo) {
+function notify(message,undo,label="Undo") {
   clearTimeout(noticeTimer);
   $('#notice').textContent = message;
   if (typeof undo==='function') {
     const button=document.createElement('button');
     button.className='quiet compact';
-    button.textContent='Undo';
-    button.onclick=async()=>{button.disabled=true;try{await undo();notify('Task restored.');}catch(error){notify(error.message);}};
+    button.textContent=label;
+    button.onclick=async()=>{button.disabled=true;try{await undo();if(label==='Undo')notify('Task restored.');else $('#notice').hidden=true;}catch(error){notify(error.message);}};
     $('#notice').append(' ',button);
   }
   $('#notice').hidden = false;
@@ -271,7 +274,8 @@ function renderCalendar() {
   const sessions = byDay.get(selectedDay) ?? [];
   $('#day-count').textContent = sessions.length + (sessions.length === 1 ? ' appointment' : ' appointments');
   $('#day-appointments').innerHTML = sessions.length ? sessions.map(appointmentCard).join('')
-    : empty('calendar', 'No appointments', 'Choose another day or add an appointment.');
+    : empty('calendar', 'No appointments', 'Choose another day or add an appointment.')+
+      '<button class="quiet empty-action" data-empty="appointment">New appointment</button>';
   renderSearch();
 }
 
@@ -525,7 +529,10 @@ function renderHistory() {
 
 function updateView(next, clientId) {
   hideTaskPreview();
+  CSS.highlights?.delete('found');
   view = next;
+  if(studio.prefs.startup==='last')studio.change('lastView',next);
+  if(currentSession && !planClientId && next==='notes')$('#note-date').textContent=sessionDate(currentSession)+(currentSession.cancelled?' · Removed from calendar':'');
   for (const section of $$('.view')) section.hidden = section.id !== next;
   for (const button of $$('.rail button')) {
     if (button.dataset.view === next) button.setAttribute('aria-current', 'page');
@@ -665,7 +672,7 @@ $('#save-note').addEventListener('click', () => {
   flushNote().then(saved=>{if (saved) checkpoint=true;});
 });
 document.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && (currentSession || planClientId)) {
+  if (workspaceOpen && !$('dialog[open]') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && (currentSession || planClientId)) {
     event.preventDefault();
     $('#save-note').click();
   }
@@ -1001,15 +1008,48 @@ $('#schedule-session').addEventListener('click', async () => {
 });
 
 function applyPreferences(theme, accent) {
-  document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
+  document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'studio' : 'light') : theme;
   document.documentElement.dataset.accent = accent;
   document.documentElement.dataset.font = settings.elements.font.value || defaultFont;
 }
 
 const settings = $('#settings-form');
-$('.font-options').innerHTML = fontPairs.map(({ id, heading, body }) =>
-  `<label data-font="${id}"><input type="radio" name="font" value="${id}">
-    <span><strong>${heading}</strong> <span class="muted">+</span> ${body}</span></label>`).join('');
+const studio=setupStudio($,()=>settings.dispatchEvent(new Event('change')));
+installFinder({$,api,studio,navigate,notify,notifications,taskPanels,current:()=>view,ready:()=>workspaceOpen&&!locking&&!$('.workspace').hidden,
+  async prepare(){
+    if(view==='tasks')await Promise.all(taskPanels.map(p=>p.flush()));
+    if(view==='clients')await clients.flush();
+    await settingsQueue;
+    return view!=='notes'||await flushNote();
+  },
+  async follow(hit){
+    const {kind,id,client}=hit;
+    if(kind==='Settings'){await navigate('settings');studio.show(hit.title);if(hit.profile)$('#edit-therapist').click();return;}
+    if(kind==='Notifications'){await navigate('notifications');return notifications.reveal(hit.key);}
+    if(kind==='Notes')return navigate('notes',id);
+    if(kind==='Plans')return navigate('notes',undefined,client);
+    if(kind==='Tasks'){
+      await navigate('tasks');
+      if(hit.done)return pro.completed(hit.period,hit.task);
+      return taskPanels.find(p=>p.period===hit.period).reveal(hit);
+    }
+    if(kind==='Appointments'){
+      await navigate('calendar');
+      $('#search').value='';
+      studio.change('agenda','on');
+      selectDay(hit.day);
+      $('.appointment[data-drag-appointment="'+id+'"] [data-edit]')?.focus();
+      return;
+    }
+    if(kind==='Templates'){
+      if(hit.template)return practice.openTemplates(client,hit.template);
+      return pro.template(hit.index);
+    }
+    if(kind==='Resources')return practice.openResources(client,id,client===null);
+    await navigate('clients',client);
+    if(kind==='Payments')$('#client-results [data-bill="'+id+'"]')?.focus();
+  }
+});
 const currencyNames = new Intl.DisplayNames(['en'],{ type:'currency' });
 for (const select of $$('select[name=currency]')) {
   for (const code of currencies) select.add(new Option(code+' · '+currencyNames.of(code),code));
@@ -1055,7 +1095,9 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
   }
 });
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
-function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font }) {
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace }) {
+  studio.load(workspace);
+  weekly=studio.prefs.layoutWeek==='on';
   settings.elements.theme.value = theme;
   settings.elements.accent.value = accent;
   settings.elements.font.value = isFont(font) ? font : defaultFont;
@@ -1081,6 +1123,7 @@ settings.addEventListener('change', async event => {
     }
     return;
   }
+  const workspace={...studio.prefs};
   const theme = settings.elements.theme.value;
   const accent = settings.elements.accent.value;
   const font = settings.elements.font.value;
@@ -1090,12 +1133,16 @@ settings.addEventListener('change', async event => {
   settingsQueue = settingsQueue.then(async () => {
     try {
       const preferences = { theme, accent, calendarTasks, font };
-      await api('preferences', 'PUT', preferences);
-      data.preferences = preferences;
+      await api('preferences', 'PUT', {...preferences,workspace});
+      data.preferences = {...preferences,workspace:JSON.stringify(workspace)};
       $('#settings-status').textContent = 'Preferences saved on this computer.';
     } catch (error) {
       loadAppearance(data.preferences);
       $('#settings-status').textContent = 'Could not save. ' + error.message;
+      notify('Could not save preferences. ' + error.message,()=>{
+        loadAppearance({theme,accent,font,calendarTasks,workspace:JSON.stringify(workspace)});
+        settings.dispatchEvent(new Event('change'));
+      },'Retry');
     }
   });
 });
@@ -1239,6 +1286,7 @@ const protection=createProtection({$,api,submitDialog,notify,getStatus:()=>secur
 });
 
 function hideWorkspace() {
+  CSS.highlights?.delete('found');
   window.wallflower?.clear();
   if ($('#alert-drawer').matches(':popover-open')) $('#alert-drawer').hidePopover();
   notifications.stop();
@@ -1328,8 +1376,8 @@ async function openWorkspace() {
   await reloadData();
   settings.elements.currency.value = data.clientSettings.currency;
   settings.elements.defaultFee.value = amount(data.clientSettings.fee,data.clientSettings.currency);
-  showPrivacy();
   loadAppearance(data.preferences);
+  showPrivacy();
   protection.render();
   let resume;
   if (location.hash === '#locked') {
@@ -1342,7 +1390,7 @@ async function openWorkspace() {
   $('.workspace').hidden = false;
   if (resume?.day) selectDay(resume.day);
   if (resume?.id || resume?.planClientId) await navigate('notes', resume.id, resume.planClientId);
-  if (resume?.view !== 'notes' || !resume?.id && !resume?.planClientId) await navigate(resume?.view ?? 'calendar');
+  if (resume?.view !== 'notes' || !resume?.id && !resume?.planClientId) await navigate(resume?.view ?? (studio.prefs.startup==='last'?studio.prefs.lastView:studio.prefs.startup));
   workspaceOpen = true;
   notifications.start();
   await safety.health(true);
@@ -1365,8 +1413,11 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
   if (button.hasAttribute('data-close-dialog')) button.closest('dialog').close();
+  if(button.dataset.empty==='appointment')openAppointment();
+  if(button.dataset.empty==='client')openAppointment(null,null,true);
   if (button.dataset.view) navigate(button.dataset.view);
   if (button.dataset.day) {
+    if(!event.target.closest('[data-slot]'))studio.change('agenda','on');
     const slot=event.target.closest('[data-slot]')?.dataset.slot;
     selectDay(button.dataset.day);
     if (slot) {
@@ -1385,6 +1436,7 @@ document.addEventListener('click', event => {
     $('[data-transfer="receipt-pdf"]').click();
   }
   if (button.dataset.result) {
+    studio.change('agenda','on');
     $('#search').value = '';
     selectDay(byAppointment(button.dataset.result).day);
   }
@@ -1401,9 +1453,11 @@ function moveMonth(direction) {
   renderCalendar();
 }
 $('#prev').addEventListener('click', () => moveMonth(-1));
+$('#toggle-agenda').onclick=()=>studio.change('agenda',studio.prefs.agenda==='on'?'off':'on');
 $('#week-toggle').onclick=()=>{
   if (!weekly && selectedDay.slice(0,7)!==localDay(month).slice(0,7)) selectedDay=localDay(month);
   weekly=!weekly;
+  studio.change("layoutWeek",weekly?"on":"off");
   renderCalendar();
 };
 $('#next').addEventListener('click', () => moveMonth(1));

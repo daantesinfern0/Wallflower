@@ -312,5 +312,5 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
     await show(target<currentDay()?currentDay():target);
     list.querySelector('[data-task-id="'+item.task+'"] textarea')?.focus();
   }
-  return { period, reveal, open: () => show(current.hidden ? currentDay() : date), flush };
+  return { period, reveal, async compose(){ await show(currentDay());input.focus(); }, open: () => show(current.hidden ? currentDay() : date), flush };
 }

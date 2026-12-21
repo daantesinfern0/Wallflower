@@ -53,6 +53,10 @@ const assets = new Map([
   ['schedule.js',['schedule.js','text/javascript; charset=utf-8']],
   ['professional.js',['professional.js','text/javascript; charset=utf-8']],
   ['professional.css',['professional.css','text/css; charset=utf-8']],
+  ['preferences.js', ['preferences.js','text/javascript; charset=utf-8']],
+  ['studio.js', ['studio.js','text/javascript; charset=utf-8']],
+  ['finder.js', ['finder.js','text/javascript; charset=utf-8']],
+  ['studio.css', ['studio.css','text/css; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],
   ['clients.js', ['clients.js', 'text/javascript; charset=utf-8']],
   ['practice.js', ['practice.js', 'text/javascript; charset=utf-8']],
@@ -267,7 +271,7 @@ const server = createServer(async (request, response) => {
       send(200,{notes:store.pro.notes(id),plan:store.getPlan(id),tasks:store.pro.followups(id),resources});
     });
     if (method==='POST' && path==='api/resources') return await protectedBody(body=>{
-      const client=clientFor(body).id;
+      const client=body.shared===true && body.clientId===null && body.action!=='link'?null:clientFor(body).id;
       const owner=body.shared?null:client;
       if (body.action==='link') {
         store.pro.link(client,body.id,body.linked);
@@ -280,8 +284,8 @@ const server = createServer(async (request, response) => {
         return response.end(bytes);
       }
       const list=body.action==='remove'?store.safety.removeResource(owner,body.id):store.library.resources(owner,body);
-      const links=store.library.care(client).links??[];
-      const shared=store.library.list(null).map(row=>({...row,shared:true,linked:links.includes(row.id)}));
+      const links=client===null?[]:store.library.care(client).links??[];
+      const shared=(body.shared?list:store.library.list(null)).map(row=>({...row,shared:true,linked:links.includes(row.id)}));
       send(200,body.shared?shared:[...list,...shared.filter(r=>r.linked)]);
     },15_000_000);
     if (method === 'POST' && ['api/receipt-pdf','api/session-pdf','api/history-pdf','api/plan-pdf','api/payments-pdf','api/backup','api/restore','api/template-pdf','api/resource-download'].includes(path)) {
@@ -348,6 +352,7 @@ const server = createServer(async (request, response) => {
         send(200, {});
       });
     }
+    if (method==='POST' && path==='api/search') return await protectedBody(body=>send(200,store.search(body)));
     if (method === 'GET' && path === 'api/state') {
       store.carryForwardTasks();
       return send(200, store.snapshot());
@@ -447,12 +452,9 @@ const server = createServer(async (request, response) => {
       }
     }
     if (method === 'PUT' && path === 'api/preferences') {
-      return await protectedBody(({ theme, accent, calendarTasks, font }) => {
-        if (!['light', 'dark', 'system'].includes(theme) || !['sage', 'slate', 'clay', 'lavender'].includes(accent)) {
-          throw new Error('Choose a supported theme and accent.');
-        }
+      return await protectedBody(({ theme, accent, calendarTasks, font, workspace }) => {
         if (calendarTasks !== undefined && !['on', 'off'].includes(calendarTasks)) throw new Error('Invalid calendar setting.');
-        store.savePreferences(theme, accent, calendarTasks, font);
+        store.savePreferences(theme, accent, calendarTasks, font, workspace);
         vault.appearance();
         send(200, {});
       });

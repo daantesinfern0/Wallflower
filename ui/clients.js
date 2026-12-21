@@ -157,7 +157,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
     results.classList.toggle('card-layout',cards && !!count);
     if (!count) {
       results.innerHTML = data.patients.length ? empty('search','No matching clients','Try another search or filter.') :
-        empty('clients','No clients yet','Choose New client to create a profile, or schedule an appointment in Calendar.');
+        empty('clients','No clients yet','Create a profile or schedule an appointment in Calendar.')+'<button class="quiet empty-action" data-empty="client">New client</button>';
     } else if (cards) {
       const scroll = results.querySelector('.client-cards')?.scrollTop || 0;
       results.innerHTML = '<div class="client-cards">'+records.map(r=>summary(r,true)).join('')+'</div>'+details(active,true);

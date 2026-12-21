@@ -1,13 +1,15 @@
+import { searchWorkspace } from './search.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { clientLibrary } from './library.mjs';
 import { safetyStore } from './safety.mjs';
 import { professional } from './professional.mjs';
 import { billingVault } from './billing.mjs';
 import { deadlineValue, reminderStore } from './reminders.mjs';
+import { themes, accents, validOptions } from './ui/preferences.js';
 import { isFont } from './ui/fonts.js';
 import { validateBill, validateFee } from './ui/money.js';
 
-const retiredFonts = new Map([['georgia', 'fraunces'], ['bahnschrift', 'candara']]);
+const retiredFonts = new Map([['georgia', 'fraunces'], ...['bahnschrift','candara','lora','manrope'].map(id=>[id,'plex'])]);
 
 const taskLifetimeMs = "(CASE period WHEN 'daily' THEN 12 ELSE 18 END * 3600000)";
 // Count from local midnight after a date-only completion. Undated tasks stay visible.
@@ -147,7 +149,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     return db.prepare('SELECT * FROM billing').all().map(({ appointment_id, sealed }) =>
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
-  const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font')");
+  const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font', 'workspace')");
   const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure,()=>safety.get('timer'));
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
@@ -184,6 +186,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
   return {
     safety,
     pro,
+    search(input) { return searchWorkspace(db,library,pro,clientSettings(),bills,input); },
     checkIntegrity() {
       if (db.prepare('PRAGMA integrity_check(1)').get().integrity_check!=='ok' ||
           db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace integrity check failed.');
@@ -412,8 +415,9 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       const preferences = { ...data.preferences };
       if (retiredFonts.has(preferences.font)) preferences.font = retiredFonts.get(preferences.font);
       for (const [k,v] of Object.entries(preferences)) {
-        if (!(k === 'theme' && ['dark','light','system'].includes(v) ||
-              k === 'accent' && ['lavender','sage','slate','clay'].includes(v) ||
+        if (!(k === 'theme' && themes.includes(v) ||
+              k === 'workspace' && typeof v==='string' && validOptions(JSON.parse(v)) ||
+              k === 'accent' && accents.includes(v) ||
               k === 'font' && isFont(v) ||
               k === 'calendarTasks' && ['on', 'off'].includes(v))) invalid();
       }
@@ -567,9 +571,11 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     saveNote(id, html, preview, checkpoint) {
       return safety.save(null,id,html,preview,checkpoint);
     },
-    savePreferences(theme, accent, calendarTasks, font) {
+    savePreferences(theme, accent, calendarTasks, font, workspace) {
+      if (!themes.includes(theme) || !accents.includes(accent) || (workspace!==undefined && !validOptions(workspace))) throw new Error('Unsupported preferences.');
       if (font !== undefined && !isFont(font)) throw new Error('Choose a supported font pairing.');
       transaction(() => {
+        if(workspace!==undefined) putPreference.run('workspace', JSON.stringify(workspace));
         putPreference.run('theme', theme);
         putPreference.run('accent', accent);
         if (font !== undefined) putPreference.run('font', font);

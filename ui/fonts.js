@@ -1,8 +1,8 @@
 export const fontPairs = [
-  { id: 'lora', heading: 'Lora', body: 'Inter' },
+  { id: 'plex', heading: 'IBM Plex Serif', body: 'IBM Plex Sans' },
   { id: 'fraunces', heading: 'Fraunces', body: 'DM Sans' },
-  { id: 'candara', heading: 'Candara', body: 'Calibri' },
-  { id: 'manrope', heading: 'Manrope', body: 'Source Sans 3' }
+  { id: 'newsreader', heading: 'Newsreader', body: 'Source Sans 3' },
+  { id: 'instrument', heading: 'Instrument Sans', body: 'Instrument Sans' }
 ];
 
 export const defaultFont = fontPairs[0].id;

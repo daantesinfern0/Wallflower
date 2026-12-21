@@ -42,7 +42,7 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     form.elements.first.value=s.first;
     form.elements.clock.value=s.clock;
   };
-  function templates(use) {
+  function templates(use,index) {
     const {templates,preferred}=settings();
     const names=['','SOAP','DAP',...templates.map(t=>t.name)];
     dialog('Note templates',`<label>Default for new notes<select name="preferred">${names.map(name=>'<option value="'+e(name)+'">'+e(name||'Free-form')+'</option>').join('')}</select></label>
@@ -68,6 +68,7 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
         modal.close();
       });
     }
+    if(index!==undefined&&templates[index])return edit(index);
     $('#create-pattern').onclick=()=>edit(templates.length);
     for(const b of content.querySelectorAll('[data-pattern]')) b.onclick=()=>edit(+b.dataset.pattern);
     for(const b of content.querySelectorAll('[data-use]')) b.onclick=()=>{modal.close();insert(templates[b.dataset.use].name);};
@@ -98,11 +99,13 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
   }
   $('#return-session').onclick=()=>navigate('notes',running()?.id);
   setInterval(()=>{if (!$('.workspace').hidden) timer();},1000);
-  for (const button of document.querySelectorAll('.task-history')) button.onclick=safe(async()=>{
-    const period=button.closest('[data-period]').dataset.period;
+  for (const button of document.querySelectorAll('.task-history')) button.onclick=safe(()=>completed(button.closest('[data-period]').dataset.period));
+  async function completed(period,id){
     const rows=await api('tasks/history/'+period);
     dialog('Completed '+period+' tasks',rows.map(row=>'<div class="pro-line"><strong>'+e(row.completed_on||'Undated')+'</strong><span>'+e(row.text)+'</span></div>').join('')||'No completed tasks yet.');
-  });
+    const target=content.children[rows.findIndex(row=>row.id===id)];
+    if(target){target.classList.add('found-task');target.scrollIntoView({block:'center'});}
+  }
   function render() {
     const {s,plan}=current();
     const locked=!!s?.visit.finalized&&!plan;
@@ -270,5 +273,5 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     form.elements.year.oninput=form.elements.basis.onchange=draw;
     draw();
   };
-  return {render,focus,running,start:safe(async id=>{await navigate('notes',id);if (current().s?.id===id&&!running()) await toggle();})};
+  return {render,focus,running,completed,template:i=>templates(false,i),start:safe(async id=>{await navigate('notes',id);if (current().s?.id===id&&!running()) await toggle();})};
 }
