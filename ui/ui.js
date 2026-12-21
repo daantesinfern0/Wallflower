@@ -505,16 +505,13 @@ function renderHistory() {
   }
   const client = byClient(clientId);
   $('#note-client').innerHTML = '<div class="profile">' + avatar(client) + '<div><h2>' +
-    escape(client.name) + '</h2><p class="muted">ID ' + escape(client.id) + '</p>' +
-    (client.pronouns || client.age ? '<p class="profile-demographics">' +
-      (client.pronouns ? '<span>Pronouns · ' + escape(client.pronouns) + '</span>' : '') +
-      (client.age ? '<span>Age · ' + escape(client.age) + '</span>' : '') + '</p>' : '') +
-    '<p class="consent-state">Consent · '+escape(client.care.consent)+'</p>'+
-    (client.concerns ? '<p>Concerns · ' + escape(client.concerns) + '</p>' : '') +
-    (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') +
-    (client.details ? '<p class="muted">' + escape(client.details) + '</p>' : '') + '</div>' +
+    escape(client.name) + '</h2>' +
+    (client.pronouns || client.age ? '<p class="muted">' +
+      [client.pronouns, client.age && 'Age ' + client.age].filter(Boolean).map(escape).join(' · ') + '</p>' : '') + '</div>' +
     '<div class="profile-tools"><button class="icon-button" id="open-profile" title="Open client profile" aria-label="Open client profile">' + renderIcon('clients') + '</button>' +
-    '<button class="icon-button" id="open-resources" title="Open client resources" aria-label="Open client resources">' + renderIcon('folder') + '</button></div></div>';
+    '<button class="icon-button" id="open-resources" title="Open client resources" aria-label="Open client resources">' + renderIcon('folder') + '</button></div>' +
+    (client.concerns ? '<p><span class="muted">Concerns · </span>' + escape(client.concerns) + '</p>' : '') +
+    (client.contact ? '<p class="sensitive">' + escape(client.contact) + '</p>' : '') + '</div>';
   $('#open-profile').onclick = () => navigate('clients',clientId);
   $('#open-resources').onclick = () => practice.openResources(clientId);
   const sessions = data.appointments.filter(session => session.patient_id === client.id &&

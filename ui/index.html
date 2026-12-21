@@ -101,13 +101,8 @@
       </aside>
       <div id="task-preview" role="group" aria-labelledby="task-preview-title" hidden></div>
     </main>
-    <main id="notes" class="view split" hidden>
-      <header class="section-header notes-heading">
-        <h1>Notes</h1>
-        <button id="toggle-client-panel" class="quiet" aria-controls="client-panel" aria-expanded="true" aria-keyshortcuts="Control+Shift+F" title="Client information and session history">
-          <span data-icon="sidebar"></span><span class="panel-label">Hide client panel</span>
-        </button>
-      </header>
+    <main id="notes" class="view split" aria-label="Notes" hidden>
+      <button id="toggle-client-panel" class="icon-button" data-icon="sidebar" aria-label="Hide client panel" aria-controls="client-panel" aria-expanded="true" aria-keyshortcuts="Control+Shift+F"></button>
       <section class="panel editor-panel" aria-label="Session note">
 
         <div id="note-empty" class="empty">
@@ -152,7 +147,7 @@
       <aside id="client-panel" class="notes-side" aria-label="Client profile and note history">
         <section class="panel client-panel"><div id="note-client"></div></section>
         <section class="panel history-panel">
-          <header class="history-header"><h2>Session history</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF"></button></header>
+          <header class="history-header"><h2 aria-label="Session history">History</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF"></button></header>
           <button id="pinned-plan" class="history-item" hidden><span data-icon="pin"></span><strong>Treatment Plan</strong></button>
           <div id="note-history" class="note-history"></div>
         </section>
@@ -215,8 +210,9 @@
             <legend>Theme</legend>
             <div class="theme-options">
               <label><input type="radio" name="theme" value="studio"><span class="theme-preview preview-studio"><i></i><i></i></span>Studio dark</label>
-              <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
               <label><input type="radio" name="theme" value="dark"><span class="theme-preview preview-dark"><i></i><i></i></span>Polished dark</label>
+              <label><input type="radio" name="theme" value="mono"><span class="theme-preview preview-mono"><i></i><i></i></span>Monochrome</label>
+              <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
               <label><input type="radio" name="theme" value="system"><span class="theme-preview preview-system"><i></i><i></i></span>System</label>
             </div>
           </fieldset>

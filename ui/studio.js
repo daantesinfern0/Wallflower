@@ -44,7 +44,7 @@ export function setupStudio($,save) {
   form.insertAdjacentHTML('beforeend',`<div class="type-sample"><h2>Session notes</h2><p>Taking a short walk after work made it easier to settle into the evening.</p><strong>${renderIcon('pin')} Treatment Plan</strong></div>`);
   const blocks=[...document.querySelectorAll('#settings-form > fieldset, .settings-panel > .security-settings')];
   nav.innerHTML=categories.map(([name,icon])=>`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
-  const keywords={Security:'clipboard capture password recovery key Windows Hello',Appearance:'font color accent typography dark light text size '+fontPairs.map(p=>p.heading+' '+p.body).join(' '),
+  const keywords={Security:'clipboard capture password recovery key Windows Hello',Appearance:'font color accent typography dark polished monochrome black white amoled light text size '+fontPairs.map(p=>p.heading+' '+p.body).join(' '),
     Calendar:'duration buffer blocked hours week',Notes:'templates versions line spacing',Accessibility:'zoom keyboard shortcuts contrast reduce motion',
     General:'date format launch startup',Storage:'deleted restore recycle bin',Notifications:'reminders quiet hours'};
   const entries=()=>categories.map(([name])=>({name,text:[name,keywords[name],...blocks.filter(b=>b.dataset.group===name)
@@ -84,7 +84,7 @@ export function setupStudio($,save) {
     const expanded=prefs.clientPanel==='on';
     $('#client-panel').hidden=!expanded;
     $('#toggle-client-panel').setAttribute('aria-expanded',String(expanded));
-    $('#toggle-client-panel .panel-label').textContent=expanded?'Hide client panel':'Show client panel';
+    $('#toggle-client-panel').setAttribute('aria-label',expanded?'Hide client panel':'Show client panel');
     const agenda=prefs.agenda==='on';
     $('#day-panel').hidden=!agenda;
     $('#toggle-agenda').setAttribute('aria-expanded',String(agenda));

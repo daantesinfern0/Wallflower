@@ -1,4 +1,4 @@
-export const themes = ['studio','dark','light','system'];
+export const themes = ['studio','dark','mono','light','system'];
 export const accents = ['mulberry','lavender','sage','slate','clay','petrol','honey','iris'];
 export const sections = ['notifications','tasks','calendar','notes','clients','payments','settings'];
 export const options = {
