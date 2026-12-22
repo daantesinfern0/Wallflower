@@ -1,10 +1,10 @@
-export const themes = ['studio','dark','mono','light','system'];
+export const themes = ['studio','dark','mono','warm','light','system'];
 export const accents = ['mulberry','lavender','sage','slate','clay','petrol','honey','iris'];
 export const sections = ['notifications','tasks','calendar','notes','clients','payments','settings'];
 export const options = {
   startup: ['calendar','tasks','notifications','clients','payments','settings','last'],
   lastView: sections, dateStyle:['long','day','month','iso'],
-  density:['comfortable','compact','spacious'], width:['standard','narrow','full'],
+  navigation:['labelled','compact'], density:['comfortable','compact','spacious'], width:['standard','narrow','full'],
   clientPanel:['on','off'], agenda:['on','off'], layoutWeek:['off','on'], clientOrder:['updated','az','za','latest','count','balance'],
   contrast:['off','on'], motion:['off','on'], tips:['on','off'],
   scale:[85,150,5], size:[12,28,1], spacing:[12,20,1]

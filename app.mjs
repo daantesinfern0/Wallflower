@@ -76,6 +76,10 @@ const assets = new Map([
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
 assets.set('fonts.css', [fontStyles(), 'text/css; charset=utf-8']);
+for (const file of ['pink.svg','warm.png','monochrome.png','app.png','navigation.svg']) {
+  const path = 'branding/' + file;
+  assets.set(path, [readFileSync(new URL('./'+path,import.meta.url)), file.endsWith('.svg') ? 'image/svg+xml' : 'image/png']);
+}
 const iconRules = [];
 for (const [name,file] of Object.entries(iconFiles)) {
   const path = 'icons/'+name+'.png';

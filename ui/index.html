@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="branding/app.png">
   <title>Wallflower</title>
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="icons.css">
@@ -18,11 +19,11 @@
 </head>
 <body>
   <header class="app-header" hidden>
-    <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
+    <span class="brand"><span class="flower" aria-hidden="true"></span>wallflower</span>
     <div class="workspace-status">
       <button id="space-warning" class="compact danger" hidden title="Low disk space · Review storage">Low disk space</button>
       <button id="return-session" hidden class="quiet compact">Return to session</button>
-      <button id="global-find" title="Search workspace (Ctrl+K)" aria-label="Search workspace"><span data-icon="search"></span><span>Search</span><kbd>Ctrl K</kbd></button>
+      <label class="workspace-search"><span data-icon="search"></span><input id="global-find" type="search" maxlength="150" placeholder="Search workspace" aria-label="Search workspace" aria-haspopup="dialog" aria-keyshortcuts="Control+K" spellcheck="false" autocomplete="off"><kbd>Ctrl K</kbd></label>
       <button id="quick-alerts" class="icon-button alert-bell" title="Quick notifications" aria-label="Quick notifications" popovertarget="alert-drawer" aria-expanded="false"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
       <button id="shield-now" class="icon-button" title="Hide workspace (Ctrl+Shift+H)" aria-label="Hide workspace" data-icon="shield"></button>
       <button id="quick-lock" class="icon-button" title="Lock (Ctrl+L)" aria-label="Lock workspace" data-icon="lock"></button>
@@ -32,13 +33,13 @@
   </header>
   <div class="workspace" hidden>
     <nav class="rail" aria-label="Main navigation">
-      <button data-view="notifications" title="Notifications" aria-label="Notifications" class="alert-bell"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
-      <button data-view="tasks" title="To-do lists" aria-label="To-do lists" data-icon="tasks"></button>
-      <button data-view="calendar" title="Calendar" aria-label="Calendar" data-icon="calendar"></button>
-      <button data-view="notes" title="Notes" aria-label="Notes" data-icon="notes"></button>
-      <button data-view="clients" title="Clients" aria-label="Clients" data-icon="clients"></button>
-      <button data-view="payments" title="Payments" aria-label="Payments" data-icon="payments"></button>
-      <button data-view="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+      <button data-view="notifications" aria-label="Notifications" aria-keyshortcuts="Control+1" class="alert-bell"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#notifications"/></svg><span class="nav-label">Notifications</span><span class="alert-count" hidden></span></button>
+      <button data-view="tasks" aria-label="Tasks" aria-keyshortcuts="Control+2"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#tasks"/></svg><span class="nav-label">Tasks</span></button>
+      <button data-view="calendar" aria-label="Calendar" aria-keyshortcuts="Control+3"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#calendar"/></svg><span class="nav-label">Calendar</span></button>
+      <button data-view="notes" aria-label="Notes" aria-keyshortcuts="Control+4"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#notes"/></svg><span class="nav-label">Notes</span></button>
+      <button data-view="clients" aria-label="Clients" aria-keyshortcuts="Control+5"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#clients"/></svg><span class="nav-label">Clients</span></button>
+      <button data-view="payments" aria-label="Payments" aria-keyshortcuts="Control+6"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#payments"/></svg><span class="nav-label">Payments</span></button>
+      <button data-view="settings" aria-label="Settings" aria-keyshortcuts="Control+7"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#settings"/></svg><span class="nav-label">Settings</span></button>
     </nav>
     <main id="notifications" class="view panel alert-panel" aria-label="Notifications" hidden></main>
     <main id="tasks" class="view task-lists" aria-label="To-do lists" hidden>
@@ -214,6 +215,7 @@
               <label><input type="radio" name="theme" value="studio"><span class="theme-preview preview-studio"><i></i><i></i></span>Studio dark</label>
               <label><input type="radio" name="theme" value="dark"><span class="theme-preview preview-dark"><i></i><i></i></span>Polished dark</label>
               <label><input type="radio" name="theme" value="mono"><span class="theme-preview preview-mono"><i></i><i></i></span>Monochrome</label>
+              <label><input type="radio" name="theme" value="warm"><span class="theme-preview preview-warm"><i></i><i></i></span>Warm</label>
               <label><input type="radio" name="theme" value="light"><span class="theme-preview preview-light"><i></i><i></i></span>Light</label>
               <label><input type="radio" name="theme" value="system"><span class="theme-preview preview-system"><i></i><i></i></span>System</label>
             </div>
@@ -332,7 +334,7 @@
   </dialog>
   <main id="lock-screen" class="lock-screen" hidden>
     <section class="panel lock-panel">
-      <span class="brand-icon" data-icon="lock"></span>
+      <span class="flower" aria-hidden="true"></span>
       <h1 id="lock-title">Wallflower is locked</h1>
       <p class="muted" id="lock-guidance" hidden></p>
       <form id="unlock-form">
@@ -348,7 +350,7 @@
   <p id="notice" class="notice" role="status" hidden></p>
   <dialog id="welcome-dialog" aria-labelledby="welcome-title">
     <form id="welcome-form" autocomplete="off">
-      <header class="dialog-heading"><div><small id="welcome-count"></small><h2 id="welcome-title"></h2></div></header>
+      <header class="dialog-heading"><span class="flower" aria-hidden="true"></span><div><small id="welcome-count"></small><h2 id="welcome-title"></h2></div></header>
       <div class="dialog-body">
         <section id="welcome-appearance">
           <p>Preview your workspace. You can change these choices in Settings at any time.</p>
@@ -385,7 +387,7 @@
   </dialog>
   <dialog id="therapist-dialog" aria-labelledby="therapist-heading">
     <form id="therapist-form" autocomplete="off">
-      <header class="dialog-heading"><span class="brand-icon" data-icon="flower"></span><h2 id="therapist-heading"></h2></header>
+      <header class="dialog-heading"><span class="flower" aria-hidden="true"></span><h2 id="therapist-heading"></h2></header>
       <div class="dialog-body">
         <section id="welcome-intro" hidden>
           <h3>A private workspace on this computer</h3>

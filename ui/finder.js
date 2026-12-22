@@ -92,10 +92,12 @@ export function installFinder({$,api,studio,notify,notifications,taskPanels,curr
     timer=setTimeout(async()=>{
       try {
         const extra=[];
-        function local(kind,title,text){
-          if((!scope||scope===kind)&&words.every(w=>text.toLowerCase().includes(w)))extra.push({kind,title,snippet:text});
+        if(!scope||scope==='Settings')for(const {name,text,labels} of studio.entries()){
+          if(!words.every(w=>text.toLowerCase().includes(w)))continue;
+          const matches=labels.filter(label=>words.some(w=>label.toLowerCase().includes(w)));
+          const snippet=(matches.length?matches:labels).slice(0,4).join(' · ');
+          extra.push({kind:'Settings',title:name,snippet});
         }
-        for(const {name,text} of studio.entries())local('Settings',name,text);
         if(!scope||scope==='Notifications')for(const item of notifications.searchable()){
           if(words.every(w=>item.snippet.toLowerCase().includes(w)))extra.push(item);
         }
@@ -108,12 +110,14 @@ export function installFinder({$,api,studio,notify,notifications,taskPanels,curr
           b.id='match-'+i;
           b.setAttribute('role','option');
           const heading=document.createElement('strong'), detail=document.createElement('span');
-          heading.append(hit.kind+' · ',highlighted(hit.title,words));
+          const section=document.createElement('small');
+          section.textContent=hit.kind;
+          heading.append(highlighted(hit.title,words));
           const pos=hit.snippet.toLowerCase().indexOf(words[0]);
           const start=Math.max(0,pos-48);
           const snippet=hit.snippet.startsWith(hit.title+' ')?hit.snippet.slice(hit.title.length+1):hit.snippet.slice(start,start+200);
           detail.append(highlighted(snippet.slice(0,200),words));
-          b.append(heading,detail);
+          b.append(heading,section,detail);
           b.onclick=()=>jump(hit,words);
           results.append(b);
         });
@@ -139,15 +143,26 @@ export function installFinder({$,api,studio,notify,notifications,taskPanels,curr
     if(e.key==='Enter'){e.preventDefault();results.children[index].click();}
     if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();choose(index+(e.key==='ArrowDown'?1:-1));}
   };
+  const bar=$('#global-find');
+  let opening=false;
+  window.addEventListener('workspace-lock',()=>{bar.value='';});
   async function open(scope=''){
+    if(opening)return;
+    opening=true;
     try{
       if(!await prepare()||!ready()||$('dialog[open]'))return;
+      input.value=bar.value;
+      bar.value='';
       filter.value=scope;
       update();
       modal.showModal();
+      input.setSelectionRange(input.value.length,input.value.length);
     } catch(error){notify(error.message);}
+    finally{opening=false;}
   }
-  $('#global-find').onclick=()=>open();
+  bar.onclick=bar.oncompositionend=()=>open();
+  bar.oninput=e=>{if(!e.isComposing)open();};
+  bar.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)open();};
   document.addEventListener('input',()=>CSS.highlights?.delete('found'));
   document.addEventListener('keydown',async e=>{
     if(e.isComposing||e.altKey||e.defaultPrevented||!ready()||$('dialog[open]'))return;

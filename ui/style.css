@@ -35,6 +35,17 @@
 :root[data-accent="petrol"] { --tone:var(--petrol); }
 :root[data-accent="honey"] { --tone:var(--honey); }
 :root[data-accent="iris"] { --tone:var(--iris); }
+:root[data-theme="warm"] {
+  --background:#f3e8db;
+  --panel:#fffbf4;
+  --surface:#f7eee3;
+  --hover:#edddce;
+  --line:#dfcfbd;
+  --ink:#352821;
+  --muted:#705c50;
+  --task-bg:#f8e1c1;
+  --task-ink:#793d24;
+}
 :root:is([data-theme="dark"],[data-theme="studio"]) {
   color-scheme: dark;
   --background: #171b19;
