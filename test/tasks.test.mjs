@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { openStore } from '../store.mjs';
+import { taskDeadline } from '../ui/schedule.js';
 import { decryptBackup, encryptBackup } from '../transfer.mjs';
 
 function workspace(t) {
@@ -11,6 +12,53 @@ function workspace(t) {
 }
 
 const ids = (db, period, day) => db.listTasks(period, day).map(task => task.id);
+
+test('deadline labels follow local time, clock preferences and completion',()=>{
+  const now=new Date('2026-12-31T15:30');
+  const label=(value,done=false,clock=24)=>taskDeadline(value,done,now,{clock});
+  assert.deepEqual(label('2026-12-31T15:31'),{status:'today',text:'Today · 15:31'});
+  assert.deepEqual(label('2026-12-31T15:30'),{status:'overdue',text:'Overdue · 15:30'});
+  assert.equal(label('2026-12-30T09:00').text,'Overdue · 30 Dec · 09:00');
+  assert.equal(label('2026-12-31T09:00',true).text,'Completed · 09:00');
+  assert.equal(label('2027-01-01T00:00',false,12).text,'Tomorrow · 12:00 am');
+  assert.equal(label('2027-01-02T13:30',false,12).text,'2 Jan 2027 · 1:30 pm');
+});
+
+test('pin and flag preserve task details and survive detail edits',t=>{
+  const db=workspace(t),day='2026-12-23';
+  const {id}=db.addTask('daily',day,'Example');
+  const details={deadline:day+'T15:30',repeat:'weekly',priority:'',client:''};
+  db.pro.options(id,details);
+  assert.equal(db.markTask(id,'pin').pinned,true);
+  assert.equal(db.markTask(id,'flag').priority,'High');
+  db.pro.options(id,{...details,priority:'High'});
+  const [task]=db.pro.decorate(db.listTasks('daily',day));
+  assert.equal(task.options.pinned,true);
+  assert.equal(task.options.repeat,'weekly');
+  assert.equal(task.deadline,details.deadline);
+  assert.equal(db.markTask(id,'flag').priority,'');
+  assert.equal(db.markTask(id,'pin').pinned,false);
+  assert.throws(()=>db.markTask(id,'other'));
+});
+
+test('date moves, list transfers and undo preserve position and options',t=>{
+  const db=workspace(t),day='2026-12-23',tomorrow='2026-12-24';
+  const from={day,period:'daily'};
+  const [a,b,c]=['A','B','C'].map(text=>db.addTask('daily',day,text).id);
+  db.markTask(b,'pin');
+  const move={from,period:'daily',day:tomorrow};
+  const undo=db.transferTask(b,move);
+  assert.deepEqual(ids(db,'daily',day),[a,c]);
+  assert.deepEqual(ids(db,'daily',tomorrow),[b]);
+  assert.throws(()=>db.transferTask(b,move));
+  db.transferTask(b,undo);
+  assert.deepEqual(ids(db,'daily',day),[a,b,c]);
+  const back=db.transferTask(b,{from,period:'weekly',day:'2026-12-21'});
+  assert.equal(db.pro.decorate(db.listTasks('weekly','2026-12-21'))[0].options.pinned,true);
+  db.transferTask(b,back);
+  assert.deepEqual(ids(db,'daily',day),[a,b,c]);
+  assert.throws(()=>db.transferTask(a,{from,period:'weekly',day:tomorrow}));
+});
 
 test('rollover follows local midnight and Monday, retaining completed and future tasks', t => {
   const db = workspace(t);

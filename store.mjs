@@ -329,6 +329,33 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         return task;
       });
     },
+    markTask(id,mark) {
+      const row=db.prepare('SELECT options FROM tasks WHERE id=?').get(id);
+      if(!row)throw new Error('Task no longer available.');
+      const options=JSON.parse(row.options);
+      if(mark==='pin') options.pinned=!options.pinned;
+      else if(mark==='flag') options.priority=options.priority==='High'?'':'High';
+      else throw new Error('Invalid task option.');
+      db.prepare('UPDATE tasks SET options=? WHERE id=?').run(JSON.stringify(options),id);
+      return options;
+    },
+    transferTask(id,{from,period,day,before=null}) {
+      checkTaskList(period,day);
+      return transaction(()=>{
+        const task=db.prepare('SELECT period,day FROM tasks WHERE id=?').get(id);
+        if(!task || task.period!==from?.period || task.day!==from.day)
+          throw new Error('This task has already moved or been removed.');
+        const order=db.prepare('SELECT id FROM tasks WHERE period=? AND day=? ORDER BY position,id');
+        const source=order.all(task.period,task.day);
+        const next=source[source.findIndex(t=>t.id===id)+1]?.id??null;
+        const target=order.all(period,day).filter(t=>t.id!==id);
+        const at=target.findIndex(t=>t.id===before);
+        target.splice(at<0?target.length:at,0,{id});
+        db.prepare('UPDATE tasks SET period=? WHERE id=?').run(period,id);
+        target.forEach((t,i)=>moveTask.run(day,i+1,t.id));
+        return {from:{period,day},period:task.period,day:task.day,before:next};
+      });
+    },
     reorderTasks(period, day, ids, incomingId) {
       checkTaskList(period, day);
       return transaction(() => {

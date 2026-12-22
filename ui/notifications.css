@@ -70,6 +70,4 @@
 #reminder-save { margin-top: 9px; }
 .task-deadline { border-color: transparent; color: var(--muted); }
 .task-deadline svg { width: 16px; height: 16px; }
-.deadline-label { grid-column: 3/-1; padding: 3px 7px; margin-top: -8px; justify-self: start; font-size: 0.857rem; background: var(--soft); }
-.task-row input:checked ~ .deadline-label { display: none; }
 #clear-deadline { margin-right: auto; }

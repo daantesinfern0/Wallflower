@@ -83,7 +83,7 @@ let lastPulse;
 let idleTimer;
 let pulseTimer;
 const noteEditor = createNoteEditor(editor, markDirty);
-const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate }));
+const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate, schedule:()=>data.schedule }));
 const practice = createPractice({ $, api, byClient, escape, submitDialog, showFormError, notify, copy:copyText,
   async changed(id){await reloadData();if(view==='clients') clients.show(id);else if(view==='notes') renderHistory();} });
 const clients = createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
@@ -140,7 +140,7 @@ function editDeadline(task,onSave) {
     const body={...Object.fromEntries(new FormData(form)),deadline:value||null};
     const result=await api('tasks/'+task.id+'/deadline','PUT',body);
     await reloadData();
-    task.options=body;
+    task.options={...task.options,...body};
     task.linked=byClient(body.client)?.name;
     task.clientId=body.client;
     onSave(result.deadline);

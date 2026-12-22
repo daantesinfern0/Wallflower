@@ -49,8 +49,9 @@
     </main>
     <template id="task-panel">
       <header class="section-header">
-        <div><h1></h1><p class="task-date muted" aria-live="polite"></p></div>
+        <div><h1></h1><span class="task-count muted" aria-live="polite"></span><p class="task-date muted" aria-live="polite"></p></div>
         <div class="task-controls">
+          <button class="quiet compact task-history" type="button">History</button>
           <button class="quiet compact task-current" hidden></button>
           <button class="icon-button task-prev"></button>
           <button class="icon-button task-next"></button>
@@ -58,20 +59,36 @@
       </header>
       <form class="task-form" autocomplete="off">
         <input type="text" maxlength="500" required placeholder="Add a task…">
-        <button class="primary" type="submit">Add</button>
-        <button class="quiet task-history" type="button">History</button>
+        <button class="icon-button" type="submit" aria-label="Add task"></button>
       </form>
-      <ul class="task-items"></ul>
+      <div class="task-scroll">
+        <ul class="task-items"></ul>
+        <p class="task-empty muted"></p>
+        <button class="quiet compact task-finished" aria-expanded="false" hidden></button>
+        <ul class="task-items task-completed" hidden></ul>
+      </div>
     </template>
     <template id="task-row">
       <li class="task-row">
-        <button type="button" class="task-grip" draggable="true" title="Drag to reorder or use the up and down arrow keys" aria-keyshortcuts="ArrowUp ArrowDown"></button>
+        <button type="button" class="task-grip" title="Drag to reorder or use the up and down arrow keys" aria-keyshortcuts="ArrowUp ArrowDown"></button>
         <input type="checkbox">
         <textarea rows="1" maxlength="500" autocomplete="off"></textarea>
-        <button class="icon-button task-deadline" title="Set deadline" aria-label="Set deadline"></button>
-        <button class="icon-button task-remove" title="Remove task" aria-label="Remove task"></button>
-        <button class="deadline-label" hidden></button>
-        <button class="task-client quiet compact" hidden>Open client</button>
+        <button class="icon-button task-more" aria-expanded="false" aria-label="Task options"></button>
+        <div class="task-meta">
+          <button class="task-unpin icon-button" aria-label="Unpin task" hidden></button>
+          <button class="deadline-label" hidden></button>
+          <button class="task-client quiet compact" hidden>Open client</button>
+        </div>
+        <div class="task-options" hidden>
+          <button class="icon-button task-pin" aria-label="Pin task"></button>
+          <button class="icon-button task-flag" aria-label="High Priority"></button>
+          <button class="icon-button task-deadline" aria-label="Deadline, repeat, priority and client"></button>
+          <button class="quiet compact task-tomorrow">Move to tomorrow</button>
+          <button class="quiet compact task-today">Move to today</button>
+          <button class="icon-button task-date-picker" aria-label="Move to another date"></button>
+          <button class="icon-button task-remove" aria-label="Delete task"></button>
+          <label hidden>Move to date<input type="date"></label>
+        </div>
       </li>
     </template>
     <main id="calendar" class="view split">

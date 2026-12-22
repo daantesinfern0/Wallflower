@@ -385,6 +385,12 @@ const server = createServer(async (request, response) => {
       return send(200,store.pro.completed(path.split('/').at(-1)));
     const deadline=/^api\/tasks\/(\d+)\/deadline$/.exec(path);
     if (deadline && method==='PUT') return await protectedBody(body=>send(200,store.pro.options(Number(deadline[1]),body)));
+    const taskAction=/^api\/tasks\/(\d+)\/(move|mark)$/.exec(path);
+    if(taskAction && method==='PUT')return await protectedBody(body=>{
+      const id=Number(taskAction[1]);
+      if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid task.');
+      send(200,taskAction[2]==='move'?store.transferTask(id,body):store.markTask(id,body.mark));
+    });
     const calendarTasks = /^api\/tasks\/completed\/(\d{4}-\d{2}-\d{2})$/.exec(path);
     if (method === 'GET' && calendarTasks) return send(200, store.completedTasks(calendarTasks[1]));
     const taskList = /^api\/tasks\/(daily|weekly)\/(\d{4}-\d{2}-\d{2})$/.exec(path);

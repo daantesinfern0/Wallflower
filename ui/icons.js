@@ -13,6 +13,10 @@ export const iconFiles = {
 };
 
 const icons = {
+  more: '<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  flag: '<path d="M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+  enter: '<path d="M20 5v10H4m6-6-6 6 6 6"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="panel-arrow" d="m16 9-3 3 3 3"/>',
   pin: '<path d="M8 3h8l-1 7 4 4v1H5v-1l4-4zM12 15v6"/>',
   columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',

@@ -47,6 +47,19 @@ export function conflict(day,start,end,existing,p) {
     return 'Allow a '+p.buffer+' minute gap on '+day+'.';
   return '';
 }
+export function taskDeadline(value,done,now,prefs) {
+  const due=new Date(value);
+  const tomorrow=new Date(now);
+  tomorrow.setDate(tomorrow.getDate()+1);
+  const today=due.toDateString()===now.toDateString();
+  const status=done?'completed':due<=now?'overdue':today?'today':
+    due.toDateString()===tomorrow.toDateString()?'tomorrow':'later';
+  const date=due.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:due.getFullYear()===now.getFullYear()?undefined:'numeric'});
+  const prefix={completed:'Completed',overdue:'Overdue',today:'Today',tomorrow:'Tomorrow'}[status];
+  const parts=[prefix,(!today && status!=='tomorrow')?date:null,timeLabel(value.slice(11),prefs)];
+  return {status,text:parts.filter(Boolean).join(' · ')};
+}
+
 export function timeLabel(value,p) {
   if (p?.clock!==12) return value;
   const h=+value.slice(0,2);

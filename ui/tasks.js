@@ -1,11 +1,32 @@
 import { renderIcon } from './icons.js';
+import { taskDeadline } from './schedule.js';
 function shift(date, days) {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
   return result;
 }
 
+const panels=new Map();
 let dragging;
+function closeOptions(except){
+  for(const menu of document.querySelectorAll('.task-options:not([hidden])')){
+    if(menu===except)continue;
+    menu.hidden=true;
+    menu.querySelector('label').hidden=true;
+    menu.parentElement.querySelector('.task-more').setAttribute('aria-expanded','false');
+  }
+}
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('.task-options,.task-more'))closeOptions();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    const button=document.querySelector('.task-more[aria-expanded=true]');
+    closeOptions();
+    button?.focus();
+    endDrag();
+  }
+});
 function endDrag() {
   dragging?.row.classList.remove('dragging');
   dragging = undefined;
@@ -13,12 +34,12 @@ function endDrag() {
   document.querySelector('.task-row.drop-before, .task-row.drop-after')?.classList.remove('drop-before', 'drop-after');
 }
 
-export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate }) {
+export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDeadline,navigate,schedule }) {
   const { period } = panel.dataset;
   const weekly = period === 'weekly';
   const step = weekly ? 7 : 1;
   const unit = weekly ? 'week' : 'day';
-  const title = weekly ? 'Weekly to-do list' : 'Daily to-do list';
+  const title = weekly ? 'This week' : 'Today';
   const formatter = new Intl.DateTimeFormat('en-GB', {
     weekday: weekly ? undefined : 'long', day: 'numeric', month: 'short', year: 'numeric'
   });
@@ -45,10 +66,30 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
   next.setAttribute('aria-label', 'Next ' + unit);
   current.textContent = weekly ? 'This week' : 'Today';
   const list = panel.querySelector('.task-items');
+  const scroll=panel.querySelector('.task-scroll');
+  const completed=panel.querySelector('.task-completed');
+  const finished=panel.querySelector('.task-finished');
+  completed.id=period+'-completed';
+  finished.setAttribute('aria-controls',completed.id);
+  finished.onclick=()=>{completed.hidden=!completed.hidden;summary()};
+  function summary(){
+    const left=list.children.length,done=completed.children.length;
+    panel.querySelector('.task-count').textContent=left+' left';
+    const empty=panel.querySelector('.task-empty');
+    empty.hidden=left>0;
+    empty.textContent=done?'Everything for '+(current.hidden?title.toLowerCase():'this '+unit)+' is done.':
+      !current.hidden?'Nothing planned for this '+unit+'.':weekly?'Your week is clear.':'Nothing planned for today.';
+    if(!done)completed.hidden=true;
+    finished.hidden=!done;
+    finished.setAttribute('aria-expanded',String(!completed.hidden));
+    finished.innerHTML=renderIcon(completed.hidden?'right':'down')+'Completed · '+done;
+  }
   const form = panel.querySelector('form');
   const input = form.querySelector('input');
   input.setAttribute('aria-label', 'New ' + period + ' task');
-  form.querySelector('button').insertAdjacentHTML('afterbegin', renderIcon('plus'));
+  form.insertAdjacentHTML('afterbegin',renderIcon('plus'));
+  form.querySelector('button').innerHTML=renderIcon('enter');
+  panels.set(panel,{flush,refresh:()=>date&&show(date,true),move,drop});
 
   function enqueue(action) {
     pending = pending.then(action).catch(error => notify(error.message));
@@ -61,11 +102,19 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
   }
 
   let expiryTimer;
+  function updateIndicator(time,now){
+    const {status,text}=taskDeadline(time.dateTime,completed.contains(time),now,schedule());
+    if(time.dataset.status!==status || time.lastChild?.textContent!==text){
+      time.dataset.status=status;
+      time.innerHTML=renderIcon('clock');
+      time.append(text);
+    }
+  }
   function refreshExpiry() {
     clearTimeout(expiryTimer);
     const now = Date.now();
     let earliest = Infinity;
-    for (const row of list.querySelectorAll('[data-expires-at]')) {
+    for (const row of completed.querySelectorAll('[data-expires-at]')) {
       if (!row.querySelector('input').checked) continue;
       const deadline = Number(row.dataset.expiresAt);
       if (deadline <= now) {
@@ -76,6 +125,13 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
         earliest = Math.min(earliest, deadline);
       }
     }
+    const instant=new Date(now);
+    for(const time of scroll.querySelectorAll('.deadline-label time')){
+      updateIndicator(time,instant);
+      const due=Date.parse(time.dateTime);
+      if(due>now && !completed.contains(time))earliest=Math.min(earliest,due);
+    }
+    summary();
     if (Number.isFinite(earliest)) {
       expiryTimer = setTimeout(refreshExpiry, Math.min(earliest - now, 2147483647));
     }
@@ -83,121 +139,190 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
   document.addEventListener('visibilitychange', refreshExpiry);
   window.addEventListener('focus', refreshExpiry);
 
-  function reorder(row, before) {
-    if (row === before || row.nextElementSibling === before) return;
-    list.insertBefore(row, before);
-    enqueue(async () => {
-      const ids = Array.from(list.children, item => Number(item.dataset.taskId));
-      try {
-        await api(route(date), 'PUT', { ids });
-      } catch (error) {
-        show(date);
-        throw error;
+  function move(row,destination,day,before=null,keyboard=false) {
+    if(!date || !row.isConnected)return;
+    const from={period,day:localDay(date)};
+    if(from.period===destination && from.day===day &&
+        (row===before || row.nextElementSibling===before))return;
+    const id=row.dataset.taskId;
+    const endpoint='tasks/'+id+'/move';
+    const ready=Promise.all([...panels.values()].map(p=>p.flush()));
+    const reload=()=>Promise.all([...panels.values()].map(p=>p.refresh()));
+    for(const p of panels.keys())p.inert=true;
+    enqueue(async()=>{
+      try{
+        await ready;
+        const undo=await api(endpoint,'PUT',{from,period:destination,day,before:before?Number(before.dataset.taskId):null});
+        const label=destination==='weekly'?'week of ':'';
+        const message=from.period===destination && from.day===day?'Task reordered.':
+          'Task moved to '+label+formatter.format(dateFor(day))+'.';
+        notify(message,async()=>{
+          await Promise.all([...panels.values()].map(p=>p.flush()));
+          await api(endpoint,'PUT',undo);
+          await reload();
+        });
+      }finally{
+        for(const p of panels.keys())p.inert=false;
+        reload().then(()=>{
+          if(keyboard && panel.getClientRects().length)
+            panel.querySelector('[data-task-id="'+id+'"] .task-grip')?.focus();
+        });
       }
     });
   }
 
-  function receive(source, before) {
-    const incomingId = Number(source.row.dataset.taskId);
-    const saved = source.flush();
-    flush();
-    source.panel.inert = panel.inert = true;
-    enqueue(async () => {
-      try {
-        await saved;
-        const rows = Array.from(list.children);
-        const index = rows.indexOf(before);
-        const ids = rows.map(item => Number(item.dataset.taskId));
-        ids.splice(index < 0 ? ids.length : index, 0, incomingId);
-        const task = await api(route(date), 'PUT', { ids, incomingId });
-        source.row.remove();
-        appendTask(task, rows[index] ?? null);
-        refreshExpiry();
-      } finally {
-        source.panel.inert = panel.inert = false;
-      }
-    });
+  // Keep pinned items together even when dropping among unpinned rows.
+  function drop(source,target,after,keyboard=false) {
+    const group=source.row.closest('.task-completed')?completed:list;
+    const pinned=source.row.classList.contains('pinned');
+    const rows=[...group.children];
+    let before=target?.parentElement===group?(after?target.nextElementSibling:target):null;
+    if(group===list){
+      const firstRegular=rows.find(r=>!r.classList.contains('pinned'))??null;
+      if(pinned && !before?.classList.contains('pinned'))before=firstRegular;
+      if(!pinned && before?.classList.contains('pinned'))before=firstRegular;
+    }
+    panels.get(source.panel).move(source.row,period,localDay(date),before,keyboard);
   }
-
-  function clearMarker() {
-    panel.classList.remove('receiving');
-    list.querySelector('.drop-before, .drop-after')?.classList.remove('drop-before', 'drop-after');
-  }
-  list.addEventListener('dragstart', event => {
-    if (!event.target.matches('.task-grip')) return;
-    const row = event.target.closest('.task-row');
-    dragging = { row, panel, flush };
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/x-wallflower-task', row.dataset.taskId);
-    event.dataTransfer.setDragImage(row, 10, 16);
-    row.classList.add('dragging');
+  scroll.addEventListener('pointerdown',event=>{
+    const grip=event.target.closest('.task-grip');
+    if(!grip || event.button!==0 || !event.isPrimary)return;
+    const row=grip.closest('.task-row');
+    dragging={row,panel,grip,pointer:event.pointerId,x:event.clientX,y:event.clientY};
+    grip.setPointerCapture(event.pointerId);
   });
-  function previewDrop(event) {
-    if (!dragging || !date) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    clearMarker();
-    if (dragging.panel !== panel) panel.classList.add('receiving');
-    const target = event.target.closest('.task-row') ??
-      (event.clientY < list.firstElementChild?.getBoundingClientRect().top ? list.firstElementChild : list.lastElementChild);
-    if (!target || target === dragging.row) return;
-    const rect = target.getBoundingClientRect();
-    target.classList.add(event.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
-  }
-  panel.addEventListener('dragenter', previewDrop);
-  panel.addEventListener('dragover', previewDrop);
-  panel.addEventListener('dragleave', event => {
-    if (!panel.contains(event.relatedTarget)) clearMarker();
+  scroll.addEventListener('pointermove',event=>{
+    if(!dragging || dragging.pointer!==event.pointerId)return;
+    if(!dragging.active && Math.hypot(event.clientX-dragging.x,event.clientY-dragging.y)<4)return;
+    dragging.active=true;
+    dragging.row.classList.add('dragging');
+    const hit=document.elementFromPoint(event.clientX,event.clientY);
+    const dest=hit?.closest('.task-panel');
+    const target=hit?.closest('.task-row');
+    dragging.dest?.classList.remove('receiving');
+    dragging.target?.classList.remove('drop-before','drop-after');
+    dragging.dest=dest;
+    dragging.target=target;
+    if(dest!==panel)dest?.classList.add('receiving');
+    if(target){
+      const rect=target.getBoundingClientRect();
+      dragging.after=event.clientY>=rect.top+rect.height/2;
+      if(target!==dragging.row)target.classList.add(dragging.after?'drop-after':'drop-before');
+    }
+    const area=dest?.querySelector('.task-scroll');
+    if(area){
+      const r=area.getBoundingClientRect();
+      if(event.clientY<r.top+24)area.scrollTop-=12;
+      if(event.clientY>r.bottom-24)area.scrollTop+=12;
+    }
   });
-  panel.addEventListener('drop', event => {
-    if (!dragging || !date) return;
-    event.preventDefault();
-    const target = list.querySelector('.drop-before, .drop-after');
-    const before = target?.matches('.drop-before') ? target : target?.nextElementSibling;
-    if (dragging.panel !== panel) receive(dragging, before);
-    else if (target) reorder(dragging.row, before);
+  scroll.addEventListener('pointerup',event=>{
+    if(!dragging || dragging.pointer!==event.pointerId)return;
+    const source=dragging;
     endDrag();
+    if(source.active && source.target!==source.row && source.dest===document.elementFromPoint(event.clientX,event.clientY)?.closest('.task-panel'))
+      panels.get(source.dest)?.drop(source,source.target,source.after);
   });
-  list.addEventListener('dragend', endDrag);
+  scroll.addEventListener('lostpointercapture',endDrag);
 
-  function appendTask(task, before = null) {
+  function appendTask(task) {
     const row = document.querySelector('#task-row').content.firstElementChild.cloneNode(true);
     row.dataset.taskId = task.id;
     if (task.expiresAt != null) row.dataset.expiresAt = task.expiresAt;
     const grip = row.querySelector('.task-grip');
-    const box = row.querySelector('input');
+    const box = row.querySelector('input[type=checkbox]');
     const text = row.querySelector('textarea');
     const remove = row.querySelector('.task-remove');
     const client=row.querySelector('.task-client');
     client.onclick=()=>navigate('clients',task.clientId);
     const deadline=row.querySelector('.task-deadline'), label=row.querySelector('.deadline-label');
+    const more=row.querySelector('.task-more'),menu=row.querySelector('.task-options');
+    const flag=row.querySelector('.task-flag'),pin=row.querySelector('.task-pin'),unpin=row.querySelector('.task-unpin');
+    const tomorrow=row.querySelector('.task-tomorrow'),today=row.querySelector('.task-today');
+    const picker=row.querySelector('.task-date-picker'),other=menu.querySelector('input');
+    more.innerHTML=renderIcon('more');
+    flag.innerHTML=renderIcon('flag');
+    pin.innerHTML=unpin.innerHTML=renderIcon('pin');
+    picker.innerHTML=renderIcon('calendar');
+    menu.id='task-actions-'+task.id;
+    more.setAttribute('aria-controls',menu.id);
+    more.onclick=()=>{
+      closeOptions(menu);
+      menu.hidden=!menu.hidden;
+      more.setAttribute('aria-expanded',String(!menu.hidden));
+      if(!menu.hidden){
+        today.hidden=!weekly && localDay(date)===localDay();
+        tomorrow.hidden=!weekly && localDay(date)===localDay(shift(dateFor(localDay()),1));
+        menu.scrollIntoView({block:'nearest'});
+      }
+    };
+    today.onclick=()=>move(row,'daily',localDay());
+    tomorrow.onclick=()=>move(row,'daily',localDay(shift(dateFor(localDay()),1)));
+    picker.onclick=()=>{
+      other.parentElement.hidden=false;
+      other.min=localDay();
+      other.focus();
+      other.scrollIntoView({block:'nearest'});
+      other.showPicker?.();
+    };
+    other.onchange=()=>{
+      if(other.value && other.validity.valid)move(row,'daily',other.value);
+    };
+    function place(){
+      if(box.checked)completed.append(row);
+      else if(task.options?.pinned)list.insertBefore(row,list.querySelector(':not(.pinned).task-row'));
+      else list.append(row);
+    }
+    function mark(action){
+      closeOptions();
+      enqueue(async()=>{
+        task.options=await api('tasks/'+task.id+'/mark','PUT',{mark:action});
+        renderDeadline(task.deadline);
+        if(action==='pin')place();
+        refreshExpiry();
+        more.focus({preventScroll:true});
+        row.scrollIntoView({block:'nearest'});
+      });
+    }
+    flag.onclick=()=>mark('flag');
+    pin.onclick=unpin.onclick=()=>mark('pin');
     deadline.innerHTML=renderIcon('clock');
     function renderDeadline(value) {
       task.deadline=value;
-      label.hidden=!value;
-      label.textContent=value?'Due '+new Date(value).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'';
-      label.textContent=[task.linked,task.options?.priority,task.options?.repeat,label.textContent].filter(Boolean).join(' · ');
-      label.hidden=!label.textContent;
+      label.replaceChildren();
+      const high=task.options?.priority==='High', pinned=Boolean(task.options?.pinned);
+      row.classList.toggle('pinned',pinned);
+      pin.setAttribute('aria-pressed',String(pinned));
+      pin.setAttribute('aria-label',pinned?'Unpin task':'Pin task');
+      unpin.hidden=!pinned;
+      flag.setAttribute('aria-pressed',String(high));
+      if(value){
+        const time=document.createElement('time');
+        time.dateTime=value;
+        label.append(time);
+      }
+      const details=[task.linked,high?'High Priority':task.options?.priority,task.options?.repeat].filter(Boolean).join(' · ');
+      if(details)label.append((value?' · ':'')+details);
+      label.hidden=!value&&!details;
       client.hidden=!task.clientId;
       deadline.title='Deadline, repeat, priority and client';
       deadline.setAttribute('aria-label',deadline.title);
     }
     renderDeadline(task.deadline);
-    label.onclick=deadline.onclick=()=>editDeadline(task,renderDeadline);
+    label.onclick=deadline.onclick=()=>{closeOptions();editDeadline(task,value=>{renderDeadline(value);refreshExpiry()})};
     grip.innerHTML = renderIcon('grip');
     grip.setAttribute('aria-label', 'Reorder ' + task.text);
     grip.addEventListener('keydown', event => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
       event.preventDefault();
-      if (event.key === 'ArrowUp' && row.previousElementSibling) reorder(row, row.previousElementSibling);
-      if (event.key === 'ArrowDown' && row.nextElementSibling) reorder(row, row.nextElementSibling.nextElementSibling);
-      grip.focus();
+      if (event.key === 'ArrowUp' && row.previousElementSibling) drop({panel,row},row.previousElementSibling,false,true);
+      if (event.key === 'ArrowDown' && row.nextElementSibling) drop({panel,row},row.nextElementSibling,true,true);
     });
     box.checked = Boolean(task.done);
     box.setAttribute('aria-label', task.text);
     text.value = task.text;
     text.setAttribute('aria-label', 'Edit ' + period + ' task');
-    remove.innerHTML = renderIcon('close');
+    remove.innerHTML = renderIcon('trash');
     let timer;
 
     function save() {
@@ -215,7 +340,13 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
           const { expiresAt } = await api('tasks/' + task.id, 'PUT', change);
           if (expiresAt == null) delete row.dataset.expiresAt;
           else row.dataset.expiresAt = expiresAt;
+          const statusChanged=Boolean(task.done)!==change.done;
           Object.assign(task, change);
+          if(statusChanged && box.checked===change.done){
+            closeOptions();
+            place();
+            if(!box.checked)row.scrollIntoView({block:'nearest'});
+          }
           box.setAttribute('aria-label', task.text);
           grip.setAttribute('aria-label', 'Reorder ' + task.text);
         } catch (error) {
@@ -251,6 +382,7 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
         try {
           await api('tasks/' + task.id, 'DELETE');
           row.remove();
+          summary();
           notify('Task deleted.',async()=>{
             await api('tasks/'+task.id,'POST',{});
             await show(date);
@@ -260,10 +392,11 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
         }
       });
     });
-    list.insertBefore(row, before);
+    place();
+    return row;
   }
 
-  function show(target) {
+  function show(target,keepPosition=false) {
     flush();
     panel.inert = true;
     return enqueue(async () => {
@@ -276,11 +409,15 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
         panel.querySelector('.task-date').textContent = weekly
           ? formatter.formatRange(date, shift(date, 6)) : formatter.format(date);
         current.hidden = +date === +currentDay();
+        heading.textContent=current.hidden?title:weekly?'Week of '+formatter.format(date):date.toLocaleDateString('en-GB',{weekday:'long'});
         endDrag();
+        const top=scroll.scrollTop;
         list.replaceChildren();
+        completed.replaceChildren();
+        if(!keepPosition)completed.hidden=true;
         for (const task of tasks) appendTask(task);
         refreshExpiry();
-        list.scrollTop = 0;
+        scroll.scrollTop = keepPosition?top:0;
       } finally {
         panel.inert = false;
       }
@@ -295,8 +432,9 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
     input.value = '';
     enqueue(async () => {
       try {
-        appendTask(await api(route(date), 'POST', { text }));
-        list.scrollTop = list.scrollHeight;
+        const row=appendTask(await api(route(date), 'POST', { text }));
+        summary();
+        row.scrollIntoView({block:'nearest'});
       } catch (error) {
         if (!input.value) input.value = text;
         throw error;

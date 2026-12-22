@@ -1,6 +1,4 @@
 .pro-actions,.pro-line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.task-row .task-client {grid-column:4 / -1;justify-self:end;white-space:nowrap}
-.task-row:has(.task-client:not([hidden])) .deadline-label {grid-column:3;overflow-wrap:anywhere}
 .task-form button {flex-shrink:0}
 #return-session {background:var(--soft);font-variant-numeric:tabular-nums}
 .pro-actions select {padding:7px;max-width:210px}
