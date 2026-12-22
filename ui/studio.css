@@ -221,3 +221,72 @@ kbd { border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
 #settings-form #settings-status:empty { display:none; }
 #editor:focus-visible { outline:0; box-shadow:inset 2px 0 var(--tone); }
 .empty-action { margin:0 auto 16px; display:flex; width:fit-content; }
+
+/* Keep the Windows caption buttons native, including the Snap Layouts menu. */
+.short-warning { display:none; }
+.windows-overlay {
+  --caption-width:max(0px,calc(100vw - env(titlebar-area-width,calc(100vw - 150px))));
+  scroll-padding-top:60px;
+}
+.windows-overlay .app-header {
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:var(--background);
+  padding-right:calc(var(--caption-width) + 14px);
+  flex-wrap:nowrap;
+  user-select:none;
+  app-region:drag;
+}
+.windows-overlay .app-header :is(button,.workspace-search) { app-region:no-drag; }
+.windows-overlay .workspace-status {
+  flex:1;
+  container:actions / inline-size;
+  justify-content:flex-end;
+  flex-wrap:nowrap;
+  border-right:1px solid var(--line);
+  padding-right:12px;
+}
+.windows-overlay .workspace-status button { flex:none; }
+.windows-overlay .workspace-search { min-width:44px; }
+.windows-overlay .local { display:none; }
+.windows-overlay .brand { flex:none; }
+.windows-overlay .rail { top:60px; max-height:calc(100dvh - 60px); min-height:0; }
+.windows-overlay .workspace { min-height:0; }
+.windows-overlay dialog { top:60px; max-height:calc(100dvh - 84px); }
+.windows-overlay body:has(.app-header[hidden],dialog[open])::before {
+  content:"";
+  position:fixed;
+  inset:0 var(--caption-width) auto 0;
+  height:60px;
+  app-region:drag;
+}
+.windows-overlay .lock-screen { padding-top:64px; }
+@media(max-width:1050px) {
+  .windows-overlay .app-header { padding-left:12px; }
+  .windows-overlay .workspace-status { gap:4px; }
+}
+@container actions (width < 56rem) {
+  .workspace-search kbd { display:none; }
+  #space-warning,#return-session { width:32px; height:32px; padding:0; }
+  #space-warning .short-warning { display:block; font-weight:bold; font-size:18px; }
+  #space-warning span:last-child,#return-session span:last-child {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+}
+@container actions (width < 29rem) {
+  .windows-overlay .workspace-search {
+    position:relative;
+    width:36px;
+    min-width:36px;
+    height:32px;
+    padding:0;
+    justify-content:center;
+    cursor:pointer;
+  }
+  #global-find { position:absolute; inset:0; opacity:0; cursor:pointer; }
+}

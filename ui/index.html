@@ -21,8 +21,8 @@
   <header class="app-header" hidden>
     <span class="brand"><span class="flower" aria-hidden="true"></span>wallflower</span>
     <div class="workspace-status">
-      <button id="space-warning" class="compact danger" hidden title="Low disk space · Review storage">Low disk space</button>
-      <button id="return-session" hidden class="quiet compact">Return to session</button>
+      <button id="space-warning" class="compact danger" hidden title="Low disk space · Review storage" aria-label="Low disk space · Review storage"><span class="short-warning" aria-hidden="true">!</span><span>Low disk space</span></button>
+      <button id="return-session" hidden class="quiet compact" title="Return to session"><span data-icon="clock"></span><span>Return to session</span></button>
       <label class="workspace-search"><span data-icon="search"></span><input id="global-find" type="search" maxlength="150" placeholder="Search workspace" aria-label="Search workspace" aria-haspopup="dialog" aria-keyshortcuts="Control+K" spellcheck="false" autocomplete="off"><kbd>Ctrl K</kbd></label>
       <button id="quick-alerts" class="icon-button alert-bell" title="Quick notifications" aria-label="Quick notifications" popovertarget="alert-drawer" aria-expanded="false"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
       <button id="shield-now" class="icon-button" title="Hide workspace (Ctrl+Shift+H)" aria-label="Hide workspace" data-icon="shield"></button>

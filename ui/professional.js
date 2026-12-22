@@ -89,7 +89,7 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(s.visit.started))/1000));
     el.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / '+total+':00';
     el.classList.toggle('ending',seconds>=(total-5)*60);
-    back.textContent='Return to session · '+el.textContent;
+    back.lastElementChild.textContent='Return to session · '+el.textContent;
   }
   $('#return-session').onclick=()=>navigate('notes',running()?.id);
   setInterval(()=>{if (!$('.workspace').hidden) timer();},1000);

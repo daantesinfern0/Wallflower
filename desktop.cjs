@@ -21,13 +21,20 @@ function open() {
   local.webRequest.onBeforeRequest(({url:address},done)=>{
     done({cancel:!address.startsWith(url) && !address.startsWith('blob:'+new URL(url).origin+'/') && !address.startsWith('data:')});
   });
-  win=new BrowserWindow({width:1360,height:850,minWidth:970,minHeight:630,backgroundColor:'#15181d',
+  const windows=process.platform==='win32';
+  win=new BrowserWindow({width:1360,height:850,minWidth:windows?640:970,minHeight:windows?400:630,backgroundColor:'#15181d',
+    ...(windows && {titleBarStyle:'hidden',titleBarOverlay:{height:60,color:'#15181d',symbolColor:'#f0f2f6'}}),
     icon:join(__dirname,'branding','wallflower.ico'),autoHideMenuBar:true,show:false,title:'Wallflower',webPreferences:{session:local,
       sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,spellcheck:false,
       devTools:false,preload:join(__dirname,'preload.cjs')}});
   win.removeMenu();
   win.setContentProtection(options.capture);
   const contents=win.webContents;
+  if (windows) ipcMain.on('caption-colors',(event,color,symbolColor)=>{
+    if (event.senderFrame!==contents.mainFrame || !event.senderFrame.url.startsWith(url)) return;
+    if ([color,symbolColor].every(c=>typeof c==='string' && /^#[0-9a-f]{6}$/i.test(c)))
+      win.setTitleBarOverlay({color,symbolColor});
+  });
   contents.on('will-navigate',(event,next)=>{if (!next.startsWith(url)) event.preventDefault();});
   contents.setWindowOpenHandler(({url:target})=>{
     if (/^https?:\/\//i.test(target)) {
