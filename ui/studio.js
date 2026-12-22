@@ -95,6 +95,7 @@ export function setupStudio($,save) {
     const agenda=prefs.agenda==='on';
     $('#day-panel').hidden=!agenda;
     $('#toggle-agenda').setAttribute('aria-expanded',String(agenda));
+    $('#toggle-agenda').setAttribute('aria-label',agenda?'Hide daily schedule':'Show daily schedule');
     root.style.fontSize=14*prefs.scale/100+'px';
     root.style.setProperty('--writing-size',prefs.size+'px');
     root.style.setProperty('--leading',prefs.spacing/10);
@@ -156,7 +157,7 @@ function setupHints(){
   }
   function start(event){
     const b=event.target.closest('button');
-    if(!b||b===target||b.disabled||!b.closest('.workspace,.app-header'))return;
+    if(event.buttons || !b||b===target||b.disabled||!b.closest('.workspace,.app-header'))return;
     hide();
     const key=keys[b.id]||(b.closest('.rail')?'Ctrl+'+([...b.parentElement.children].indexOf(b)+1):'');
     const label=b.title||b.getAttribute('aria-label')||(key?b.textContent.trim():'');

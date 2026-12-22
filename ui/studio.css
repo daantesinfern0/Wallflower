@@ -77,29 +77,31 @@ kbd { border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
 .empty p { max-width:38ch; }
 #notes {
   --sidebar:260px;
-  grid-template-columns:var(--sidebar) 34px minmax(0,1fr);
+  grid-template-columns:var(--sidebar) minmax(0,1fr);
   grid-template-rows:minmax(0,1fr);
   gap:0;
 }
 #notes:has(.notes-side[hidden]) { --sidebar:0px; margin-inline-start:0; }
-#toggle-client-panel {
-  grid-area:1/2;
-  align-self:start;
-  margin-top:12px;
-  width:30px;
-  height:36px;
-  border:1px solid var(--line);
-  border-left:0;
-  border-radius:0 7px 7px 0;
-  color:var(--tone);
-  background:var(--panel);
+.view .panel-tab {
+  display:grid;place-items:center;z-index:4;width:28px;height:50px;padding:0;
+  background:color-mix(in srgb,var(--ink) 27%,var(--panel));color:var(--ink);
+  border:0;box-shadow:0 2px 6px #0003;
 }
-#toggle-client-panel:hover { background:var(--soft); }
-#toggle-client-panel[aria-expanded=false] .panel-arrow { transform:translateX(29px) scaleX(-1); }
+.view .panel-tab:hover:not(:disabled) {background:color-mix(in srgb,var(--ink) 40%,var(--panel));color:var(--ink)}
+.panel-tab:focus-visible {outline:2px solid var(--tone);outline-offset:-3px}
+.panel-tab svg {width:20px;height:20px;stroke-width:2.3}
+.panel-tab[aria-expanded=false] svg {transform:scaleX(-1)}
+#toggle-client-panel {grid-area:1/2;place-self:end start;margin-bottom:8px;border-radius:0 25px 25px 0}
+#toggle-client-panel svg {margin-right:5px}
+#toggle-agenda {position:absolute;right:0;bottom:8px;border-radius:25px 0 0 25px}
+#toggle-agenda svg {margin-left:5px}
+body:has(#calendar:not([hidden])) #notice {bottom:78px}
+#notes .note-status {padding-left:max(36px,var(--pad))}
+#notes #editor {padding-bottom:32px}
 .notes-side { grid-column:1; grid-row:1; gap:0; }
 #notes .notes-side>.panel { border:0; background:transparent; }
 #notes .notes-side>.client-panel { border-radius:0; border-bottom:1px solid var(--line); }
-.editor-panel { grid-area:1/3; background:var(--panel); }
+.editor-panel { grid-area:1/2; background:var(--panel); }
 .client-panel { padding:var(--gap); max-height:30dvh; }
 .profile { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px 9px; }
 .profile > p { grid-column:1/-1; margin:0; }

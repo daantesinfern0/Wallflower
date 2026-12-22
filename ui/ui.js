@@ -16,7 +16,8 @@ import { createPayments } from './payments.js';
 import { createNotifications } from './notifications.js';
 import { localDay } from './payment-report.js';
 import { defaultFont, fontPairs, isFont } from './fonts.js';
-import { amount, parseFee, currencies, money } from './money.js';
+import { openings,weekMove,weekResize,paintPlanner,showNow,sessionType,typeHue,completed } from './planner.js';
+import { amount, parseFee, currencies, money, received } from './money.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => Array.from(document.querySelectorAll(selector));
@@ -30,7 +31,7 @@ const displayDate = (key, options) => options ? dateFor(key).toLocaleDateString(
 const byClient = id => data.patients.find(client => client.id === id);
 const byAppointment = id => data.appointments.find(session => session.id === Number(id));
 const timeRange = session => timeLabel(session.start,data.schedule) + '–' + timeLabel(session.end,data.schedule);
-let weekly=false,receiptSelection;
+let weekly=false,receiptSelection,weekScroll;
 const sessionDate = session => displayDate(session.day) + ' · ' + timeRange(session);
 const editor = $('#editor');
 const appointmentDialog = $('#appointment-dialog');
@@ -198,87 +199,96 @@ function resultButton(session, attributes) {
 }
 
 function appointmentCard(session) {
-  const client = byClient(session.patient_id);
-  const earlier = data.appointments.findLast(other =>
-    !other.cancelled && other.patient_id === client.id &&
-    (other.day < session.day || (other.day === session.day && other.start < session.start)));
-  return '<article class="appointment" draggable="true" data-drag-appointment="' + session.id +
-    '"><div class="appointment-top">' + avatar(client) +
-    '<div><h3>' + escape(client.name) + '</h3><p class="muted">' + escape(session.title) +
-    '</p></div></div><div class="appointment-info"><p><strong>' + timeRange(session) +
-    '</strong> · ' + escape(client.id) + '</p><p class="sensitive">' + escape(client.contact || 'No contact details') +
-    '</p><p>Last appointment ' + (earlier ? escape(displayDate(earlier.day)) : '—') +
-    '</p></div>' + (session.summary ? '<p class="appointment-summary">' + escape(session.summary) + '</p>' : '') +
-    '<div class="appointment-actions"><button class="quiet compact" data-edit="' + session.id +
-    '">Edit</button><button class="quiet compact" data-note="' + session.id + '">Notes</button><button class="primary compact" data-start="' + session.id + '">' +
-    (data.timer?'Resume session':'Start session') +
-    '</button></div></article>';
+  const client=byClient(session.patient_id);
+  const earlier=data.appointments.findLast(other=>!other.cancelled && other.patient_id===client.id &&
+    (other.day<session.day || (other.day===session.day && other.start<session.start)));
+  const type=sessionType(session);
+  const note=session.visit?.finalized?'Note finalized':session.note_updated?'Note saved':'No note yet';
+  const bill=session.bill;
+  const paid=bill && received(bill,localDay());
+  const payment=bill?.fee==null?'Fee not set':!bill.fee?'No charge':paid>=bill.fee?'Paid':paid?'Partly paid':'Unpaid';
+  return `<details class="appointment${completed(session)?' finished':''}" data-drag-appointment="${session.id}" data-hue="${typeHue(type)}">
+    <summary><time>${timeLabel(session.start,data.schedule)}</time><span class="timeline-dot"></span>
+      <span><strong>${escape(client.name)}</strong><small>${[type,session.mode].filter(Boolean).map(escape).join(' · ')}</small></span>
+      ${completed(session)?renderIcon('check'):renderIcon('right')}</summary>
+    <div class="session-details">
+      <div class="appointment-top">${avatar(client)}<div><strong>${escape(session.title)}</strong><p>${timeRange(session)} · ${minutes(session.end)-minutes(session.start)} min</p></div></div>
+      <div class="appointment-info">
+        <p>ID ${escape(client.id)}<span class="sensitive"> · ${escape(client.contact||'No contact details')}</span></p>
+        <p>Last appointment · ${earlier?escape(displayDate(earlier.day)):'—'}</p>
+        <p>${note}<span class="sensitive"> · ${payment}</span></p>
+      </div>
+      ${session.summary?'<p class="appointment-summary">'+escape(session.summary)+'</p>':''}
+      <div class="appointment-actions">
+        <button class="quiet compact" data-edit="${session.id}">Edit</button>
+        <button class="quiet compact" data-note="${session.id}">Notes</button>
+        <button class="primary compact" data-start="${session.id}">${data.timer?'Resume session':'Start session'}</button>
+      </div>
+    </div></details>`;
 }
 
-function availability(sessions,prefs) {
-  let start=minutes(prefs.from);
-  const end=minutes(prefs.to),result=[];
-  function free(until) {
-    if (until-start<prefs.duration) return;
-    result.push('<span class="available" data-slot="'+clock(start)+'" title="Book at '+clock(start)+'">Free<br>'+
-      timeLabel(clock(start),prefs)+' – '+timeLabel(clock(until),prefs)+'</span>');
+function renderSchedule(sessions,blocked){
+  const prefs=data.schedule;
+  const gaps=openings(selectedDay,sessions,prefs);
+  const removed=data.appointments.filter(a=>a.cancelled && a.day===selectedDay);
+  $('#day-weekday').textContent=displayDate(selectedDay,{weekday:'long'});
+  $('#day-label').textContent=displayDate(selectedDay,{day:'numeric',month:'long'});
+  $('#day-count').textContent=sessions.length+(sessions.length===1?' session':' sessions')+
+    (blocked?' · Blocked':gaps.length?' · '+gaps.length+(gaps.length===1?' opening':' openings'):' · No openings');
+  const entries=sessions.map(s=>[s.start,appointmentCard(s)]);
+  for(const gap of gaps){
+    const range=timeLabel(gap.start,prefs)+' – '+timeLabel(gap.end,prefs);
+    entries.push([gap.start,`<button class="free-time" data-slot="${gap.start}" aria-label="Book at ${timeLabel(gap.start,prefs)}">${range} · Open ${renderIcon('plus')}</button>`]);
   }
-  for(const a of sessions) {
-    free(Math.min(end,minutes(a.start)-prefs.buffer));
-    start=Math.max(start,minutes(a.end)+prefs.buffer);
-  }
-  free(end);
-  return result.join('');
+  const panel=$('#day-appointments');
+  panel.innerHTML=entries.sort(([a],[b])=>a.localeCompare(b)).map(([,html])=>html).join('')+
+    (!sessions.length?empty('calendar',blocked?'Day blocked':'No appointments',blocked?'Review blocked dates in Calendar settings.':gaps.length?'Select an opening to schedule a session.':'No available session in working hours.'):'')+
+    (removed.length?'<details class="removed"><summary>Removed appointments ('+removed.length+')</summary>'+
+      removed.map(s=>'<p><s>'+timeRange(s)+' · '+escape(byClient(s.patient_id).name)+'</s></p>').join('')+'</details>':'');
+  panel.scrollTop=0;
+}
+
+function revealAppointment(id) {
+  const card=$('#day-appointments [data-drag-appointment="'+id+'"]');
+  if(!card)return;
+  card.open=true;
+  card.querySelector('summary').focus({preventScroll:true});
+  card.scrollIntoView({block:'nearest'});
 }
 
 function renderCalendar() {
   hideTaskPreview();
-  const currentDay = localDay();
-  const active = data.appointments.filter(item => !item.cancelled);
-  const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const prefs=data.schedule;
-  if (!prefs.first) weekdayNames.unshift(weekdayNames.pop());
-  const start = 1 - (month.getDay() + 7-prefs.first) % 7;
+  if(weekly && monthGrid.classList.contains('week-grid') && monthGrid.clientHeight)weekScroll=monthGrid.scrollTop;
+  const currentDay=localDay();
+  const offset=(month.getDay()+7-prefs.first)%7;
   const week=shift(selectedDay,-((dateFor(selectedDay).getDay()+7-prefs.first)%7));
-  $('#month-grid').classList.toggle('week-grid',weekly);
-  $('#week-toggle').textContent=weekly?'Month':'Week';
+  const monthNumber=month.getMonth(),year=month.getFullYear();
+  const count=weekly?7:7*Math.ceil((offset+new Date(year,monthNumber+1,0).getDate())/7);
+  const byDay=Map.groupBy(data.appointments.filter(s=>!s.cancelled),s=>s.day);
+  const blocked=new Set(prefs.blocked.split('\n'));
+  const days=Array.from({length:count},(_,i)=>{
+    const date=weekly?dateFor(shift(week,i)):new Date(year,monthNumber,1-offset+i);
+    const day=localDay(date);
+    return {day,date:date.getDate(),weekday:displayDate(day,{weekday:'short'}),outside:!weekly&&date.getMonth()!==monthNumber,
+      label:displayDate(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}),
+      blocked:blocked.has(day),sessions:byDay.get(day)??[]};
+  });
+  monthGrid.classList.toggle('week-grid',weekly);
   $('#week-toggle').setAttribute('aria-pressed',String(weekly));
+  $('#month-toggle').setAttribute('aria-pressed',String(!weekly));
   for(const key of ['prev','next']) $('#'+key).ariaLabel=(key==='prev'?'Previous ':'Next ')+(weekly?'week':'month');
-  const monthNumber = month.getMonth();
-  const monthYear = month.getFullYear();
-  $('#month-label').textContent = month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  if (weekly) $('#month-label').textContent=displayDate(week,{day:'numeric',month:'short'})+' – '+displayDate(shift(week,6));
-  const cells = weekdayNames.map(name => '<span class="weekday">' + name + '</span>');
-  const byDay = Map.groupBy(active, session => session.day);
-  for (let index = 0; index < (weekly?7:42); index++) {
-    const date = weekly?dateFor(shift(week,index)):new Date(monthYear, monthNumber, start + index);
-    const key = localDay(date);
-    const sessions = byDay.get(key) ?? [];
-    const label = displayDate(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
-      ', ' + sessions.length + ' ' + (sessions.length === 1 ? 'appointment' : 'appointments');
-    const blocked=prefs.blocked.split('\n').includes(key);
-    cells.push('<button class="day' + (blocked?' blocked':'')+(!weekly&&date.getMonth() !== monthNumber ? ' outside' : '') +
-      (key === currentDay ? ' current' : '') + '" data-day="' + key + '" aria-label="' + escape(label) +
-      '" aria-pressed="' + (key === selectedDay) + '"><span class="day-top"><span class="day-number">' + date.getDate() +
-      '</span></span>' + (blocked?'<small>Blocked</small>':weekly?'<small>'+timeLabel(prefs.from,prefs)+' – '+timeLabel(prefs.to,prefs)+'</small>':'') +
-      sessions.slice(0, weekly?sessions.length:2).map(session => '<span class="event-pill'+(session.start<prefs.from||session.end>prefs.to?' overtime':'')+'" draggable="true" title="Drag to reschedule" data-drag-appointment="' +
-        session.id + '">' + (weekly?timeRange(session)+'<br>':timeLabel(session.start,prefs)+' ') +
-        escape(byClient(session.patient_id).name) + '</span>').join('') +
-      (weekly&&!blocked?availability(sessions,prefs):'')+
-      (!weekly&&sessions.length > 2 ? '<span class="day-more">+' + (sessions.length - 2) + ' more</span>' : '') +
-      '</button>');
-  }
-  $('#month-grid').innerHTML = cells.join('');
-  if (settings.elements.calendarTasks.checked) renderCompletedTasks();
-  $('#day-weekday').textContent = displayDate(selectedDay, { weekday: 'long' });
-  $('#day-label').textContent = displayDate(selectedDay, { day: 'numeric', month: 'long' });
-  const sessions = byDay.get(selectedDay) ?? [];
-  $('#day-count').textContent = sessions.length + (sessions.length === 1 ? ' appointment' : ' appointments');
-  $('#day-appointments').innerHTML = sessions.length ? sessions.map(appointmentCard).join('')
-    : empty('calendar', 'No appointments', 'Choose another day or add an appointment.')+
-      '<button class="quiet empty-action" data-empty="appointment">New appointment</button>';
+  $('#month-label').textContent=weekly?displayDate(week,{day:'numeric',month:'short'})+' – '+displayDate(shift(week,6)):
+    month.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  paintPlanner(monthGrid,$('#type-key'),days,prefs,weekly,selectedDay,currentDay,byClient,escape);
+  renderSchedule(byDay.get(selectedDay)??[],blocked.has(selectedDay));
+  for(const item of $$('#calendar [data-hue]'))item.style.setProperty('--rotation',item.dataset.hue);
+  showNow(monthGrid);
+  if(settings.elements.calendarTasks.checked)renderCompletedTasks();
   renderSearch();
+  if(weekly && monthGrid.clientHeight)monthGrid.scrollTop=weekScroll??minutes(prefs.from);
 }
+
 
 function renderSearch() {
   const query = $('#search').value.trim().toLocaleLowerCase();
@@ -286,6 +296,7 @@ function renderSearch() {
   const results = $('#search-results');
   results.hidden = !query;
   $('#month-grid').hidden = Boolean(query);
+  $('#type-key').hidden = Boolean(query);
   if (!query) return;
   const terms = query.split(/\s+/);
   const sessions = data.appointments.filter(session => {
@@ -307,29 +318,152 @@ function selectDay(day) {
   renderCalendar();
 }
 
-document.addEventListener('dragstart', event => {
-  const source = event.target.closest('[data-drag-appointment]');
-  if (!source || movingAppointment) return;
-  draggedAppointment = Number(source.dataset.dragAppointment);
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('application/x-wallflower-appointment', String(draggedAppointment));
-  source.classList.add('dragging');
+// Keep appointment moves inside the calendar. Native desktop drags can lose
+// the drop when crossing buttons, scroll containers or the timeline.
+const calendar=$('#calendar');
+calendar.addEventListener('pointerdown',event=>{
+  const source=event.target.closest('.event-pill, .appointment summary')?.closest('[data-drag-appointment]');
+  if(!source || movingAppointment || !event.isPrimary || event.button!==0)return;
+  const session=byAppointment(source.dataset.dragAppointment);
+  if(!session || session.cancelled)return;
+  const offset=source.closest('.week-track')?event.clientY-source.getBoundingClientRect().top:null;
+  const resize=!!event.target.closest('.resize-edge');
+  draggedAppointment={source,session,offset,resize,scrollStart:monthGrid.scrollTop,pointer:event.pointerId,x:event.clientX,y:event.clientY};
 });
 
-let dropDay;
-function clearDropTarget() {
-  dropDay?.classList.remove('drop-target');
-  dropDay = undefined;
+function endAppointmentDrag(){
+  const drag=draggedAppointment;
+  if(!drag)return;
+  draggedAppointment=undefined;
+  clearTimeout(drag.turn);
+  cancelAnimationFrame(drag.scroll);
+  drag.target?.classList.remove('drop-target');
+  drag.source.classList.remove('dragging');
+  drag.hint?.remove();
+  drag.preview?.remove();
+  calendar.classList.remove('moving','resizing');
+  if(calendar.hasPointerCapture(drag.pointer))calendar.releasePointerCapture(drag.pointer);
 }
-
-document.addEventListener('dragend', event => {
-  event.target.classList.remove('dragging');
-  draggedAppointment = undefined;
-  clearDropTarget();
+function scrollDuringDrag(drag){
+  const {top,bottom}=monthGrid.getBoundingClientRect();
+  const y=drag.clientY;
+  const edge=top+(weekly?monthGrid.querySelector('.scale-head').offsetHeight:0);
+  const delta=y>=edge && y<edge+22?-3:y>bottom-22?3:0;
+  if(!delta || !drag.target?.matches('.day,.week-column'))return;
+  const before=monthGrid.scrollTop;
+  monthGrid.scrollTop+=delta;
+  if(before!==monthGrid.scrollTop)updateDrag(drag);
+}
+function destination(event){
+  return document.elementFromPoint(event.clientX,event.clientY)?.closest('#calendar .week-column, #calendar .day, #prev, #next');
+}
+function destinationDay(target){
+  return target?.dataset.column ?? target?.dataset.day;
+}
+calendar.addEventListener('pointermove',event=>{
+  const drag=draggedAppointment;
+  if(!drag || event.pointerId!==drag.pointer)return;
+  if(!(event.buttons&1))return endAppointmentDrag();
+  if(!drag.hint){
+    if(drag.resize?Math.abs(event.clientY-drag.y)<(event.shiftKey?1:2):Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
+    calendar.setPointerCapture(drag.pointer);
+    hideTaskPreview();
+    drag.source.classList.add('dragging');
+    calendar.classList.add('moving');
+    calendar.classList.toggle('resizing',drag.resize);
+    drag.hint=document.createElement('span');
+    drag.hint.className='move-hint';
+    calendar.append(drag.hint);
+  }
+  drag.precise=event.shiftKey;
+  drag.clientX=event.clientX;
+  drag.clientY=event.clientY;
+  updateDrag(drag);
+});
+function dragTarget(drag,event){
+  const target=destination(event);
+  if(!drag.resize)return target;
+  return target?.matches('.week-column')?drag.source.closest('.week-column'):null;
+}
+function dropTime(drag,target,y){
+  if(drag.resize && target)return weekResize(drag.session,y-drag.y+monthGrid.scrollTop-drag.scrollStart,drag.precise);
+  const track=target?.querySelector('.week-track');
+  if(!track || y<target.querySelector('.day').getBoundingClientRect().bottom)return drag.session;
+  return weekMove(drag.session,y-track.getBoundingClientRect().top,drag.offset,drag.precise);
+}
+function updateDrag(drag){
+  cancelAnimationFrame(drag.scroll);
+  drag.scroll=requestAnimationFrame(()=>scrollDuringDrag(drag));
+  const target=dragTarget(drag,drag);
+  if(target!==drag.target){
+    clearTimeout(drag.turn);
+    drag.target?.classList.remove('drop-target');
+    drag.target=target;
+    drag.others=data.appointments.filter(s=>s.id!==drag.session.id && s.day===destinationDay(target));
+    if(!drag.resize)target?.classList.add('drop-target');
+    if(target?.matches('#prev,#next')){
+      drag.turn=setTimeout(()=>moveMonth(target.id==='prev'?-1:1),650);
+    }
+  }
+  const day=destinationDay(target);
+  const {hint}=drag;
+  const time=dropTime(drag,target,drag.clientY);
+  const problem=day && conflict(day,time.start,time.end,drag.others,data.schedule);
+  if(time!==drag.session){
+    const marker=drag.preview??=document.createElement('div');
+    marker.className='move-preview'+(problem?' invalid':'');
+    marker.style.top=minutes(time.start)+'px';
+    marker.style.height=(minutes(time.end)-minutes(time.start))+'px';
+    if(drag.resize){
+      marker.style.left=drag.source.style.left;
+      marker.style.width=drag.source.style.width;
+    }
+    const track=target.querySelector('.week-track');
+    if(marker.parentNode!==track)track.append(marker);
+  }else drag.preview?.remove();
+  const label=drag.resize?'End '+timeLabel(time.end,data.schedule)+' / '+(minutes(time.end)-minutes(time.start))+' min':
+    displayDate(day||drag.session.day)+' / '+timeRange(time);
+  hint.textContent=day?label+(problem?' / '+problem:''):
+    drag.resize?'Release to cancel':target?.ariaLabel || 'Drop on a date';
+  hint.style.left=Math.max(0,Math.min(innerWidth-hint.offsetWidth-8,drag.clientX+14))+'px';
+  hint.style.top=(drag.clientY<56?drag.clientY+18:drag.clientY-hint.offsetHeight-10)+'px';
+}
+window.addEventListener('pointerup',event=>{
+  const drag=draggedAppointment;
+  if(!drag || event.pointerId!==drag.pointer)return;
+  const target=drag.hint && dragTarget(drag,event);
+  const day=destinationDay(target);
+  const time=dropTime(drag,target,event.clientY);
+  endAppointmentDrag();
+  if(day && workspaceOpen && view==='calendar')moveSession(drag.session.id,day,time,drag.resize);
+});
+calendar.addEventListener('lostpointercapture',event=>{
+  if(event.target===calendar && event.pointerId===draggedAppointment?.pointer)endAppointmentDrag();
+});
+for(const type of ['blur','workspace-lock','workspace-shield','pointercancel'])
+  window.addEventListener(type,endAppointmentDrag);
+window.addEventListener('keydown',event=>{
+  if(draggedAppointment && event.key==='Escape')endAppointmentDrag();
+});
+for(const type of ['keydown','keyup'])window.addEventListener(type,event=>{
+  const drag=draggedAppointment;
+  if(event.key!=='Shift'||!drag?.hint||event.repeat)return;
+  drag.precise=event.shiftKey;
+  updateDrag(drag);
 });
 
 const monthGrid = $('#month-grid');
 const taskPreview = $('#task-preview');
+monthGrid.addEventListener('scroll',()=>{
+  hideTaskPreview();
+  if(weekly && draggedAppointment?.hint)updateDrag(draggedAppointment);
+});
+setInterval(()=>{
+  if(!workspaceOpen || view!=='calendar')return;
+  const current=monthGrid.querySelector('.day.current');
+  if(current?.dataset.day!==localDay() && (current||monthGrid.querySelector('[data-day="'+localDay()+'"]'))) renderCalendar();
+  else showNow(monthGrid);
+},30000);
 let previewTimer;
 let taskUpdates = Promise.resolve();
 function hideTaskPreview() {
@@ -428,7 +562,8 @@ async function renderCompletedTasks() {
       if (!day) continue;
       const badge = document.createElement('span');
       badge.className = 'task-pill';
-      badge.innerHTML = renderIcon('check') + 'Tasks';
+      badge.innerHTML = renderIcon('check');
+      badge.title='Completed tasks';
       day.querySelector('.day-top').append(badge);
       const originalLabel = day.getAttribute('aria-label');
       function refreshBadge() {
@@ -456,42 +591,24 @@ async function renderCompletedTasks() {
   }
 }
 
-monthGrid.addEventListener('dragover', event => {
-  const target = event.target.closest('.day');
-  if (!draggedAppointment || !target) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
-  if (target !== dropDay) {
-    clearDropTarget();
-    target.classList.add('drop-target');
-    dropDay = target;
-  }
-});
-monthGrid.addEventListener('dragleave', event => {
-  if (!dropDay?.contains(event.relatedTarget)) clearDropTarget();
-});
-monthGrid.addEventListener('drop', async event => {
-  const target = event.target.closest('.day');
-  const id = Number(event.dataTransfer.getData('application/x-wallflower-appointment'));
-  if (!target || !draggedAppointment || id !== draggedAppointment || movingAppointment) return;
-  event.preventDefault();
-  clearDropTarget();
-  const day = target.dataset.day;
+async function moveSession(id,day,{start,end},resize){
   const session = byAppointment(id);
-  if (!session || day === session.day) return;
-  if (hasOverlap(day,session.start,session.end,id)&&!confirm('This move overlaps another appointment. Move it anyway?')) return;
+  if (movingAppointment || !session || session.cancelled || (day===session.day && start===session.start && end===session.end)) return;
+  const problem=conflict(day,start,end,data.appointments.filter(s=>s.id!==id),data.schedule);
+  if(problem)return notify(problem);
+  if (hasOverlap(day,start,end,id)&&!confirm('This change overlaps another appointment. Continue?')) return;
   movingAppointment = true;
   try {
-    await api('appointments/' + id, 'PATCH', { day });
+    await api('appointments/' + id, 'PATCH', resize?{day,end}:{day,start});
     await reloadData();
     selectDay(day);
-    notify('Appointment moved to ' + displayDate(day) + '.' + (hasOverlap(day,session.start,session.end,id)?' This time overlaps another appointment.':''));
+    notify((resize?'Appointment resized on ':'Appointment moved to ') + displayDate(day) + ' / ' + timeRange({start,end}) + '.' + (hasOverlap(day,start,end,id)?' This time overlaps another appointment.':''));
   } catch (error) {
     notify(error.message);
   } finally {
     movingAppointment = false;
   }
-});
+}
 
 function renderHistory() {
   const clientId = planClientId ?? currentSession?.patient_id;
@@ -526,6 +643,7 @@ function renderHistory() {
 }
 
 function updateView(next, clientId) {
+  endAppointmentDrag();
   hideTaskPreview();
   CSS.highlights?.delete('found');
   view = next;
@@ -1037,7 +1155,7 @@ installFinder({$,api,studio,navigate,notify,notifications,taskPanels,current:()=
       $('#search').value='';
       studio.change('agenda','on');
       selectDay(hit.day);
-      $('.appointment[data-drag-appointment="'+id+'"] [data-edit]')?.focus();
+      revealAppointment(id);
       return;
     }
     if(kind==='Templates'){
@@ -1097,6 +1215,7 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
 function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace }) {
   studio.load(workspace);
+  weekScroll=undefined;
   weekly=studio.prefs.layoutWeek==='on';
   settings.elements.theme.value = theme;
   settings.elements.accent.value = accent;
@@ -1300,6 +1419,7 @@ const protection=createProtection({$,api,submitDialog,notify,getStatus:()=>secur
 });
 
 function hideWorkspace() {
+  endAppointmentDrag();
   CSS.highlights?.delete('found');
   window.wallflower?.clear();
   if ($('#alert-drawer').matches(':popover-open')) $('#alert-drawer').hidePopover();
@@ -1432,17 +1552,26 @@ document.addEventListener('click', event => {
   if(button.dataset.empty==='appointment')openAppointment();
   if(button.dataset.empty==='client')openAppointment(null,null,true);
   if (button.dataset.view) navigate(button.dataset.view);
-  if (button.dataset.day) {
-    if(!event.target.closest('[data-slot]'))studio.change('agenda','on');
-    const slot=event.target.closest('[data-slot]')?.dataset.slot;
-    selectDay(button.dataset.day);
-    if (slot) {
+  const column=button.closest('.week-column');
+  const day=button.dataset.day ?? column?.dataset.column;
+  if (day || button.dataset.slot) {
+    const slot=button.dataset.slot;
+    const add=event.target.closest('[data-add]');
+    const appointment=event.target.closest('.event-pill')?.dataset.dragAppointment;
+    if(day){
+      if(!slot&&!add)studio.change('agenda','on');
+      selectDay(day);
+    }
+    if(slot||add){
       openAppointment();
-      appointmentFields.start.value=slot;
-      appointmentFields.start.onchange();
+      if(slot){
+        appointmentFields.start.value=slot;
+        appointmentFields.start.onchange();
+      }
       return;
     }
-    $('.day[data-day="' + button.dataset.day + '"]')?.focus();
+    if(appointment)revealAppointment(appointment);
+    else $('.day[data-day="'+day+'"]')?.focus({preventScroll:true});
   }
   if (button.dataset.edit) openAppointment(byAppointment(button.dataset.edit));
   if (button.dataset.start) pro.start(data.timer||Number(button.dataset.start));
@@ -1455,6 +1584,7 @@ document.addEventListener('click', event => {
     studio.change('agenda','on');
     $('#search').value = '';
     selectDay(byAppointment(button.dataset.result).day);
+    revealAppointment(button.dataset.result);
   }
   if (button.dataset.note) navigate('notes', Number(button.dataset.note));
   if (button.dataset.unwritten) {
@@ -1465,12 +1595,14 @@ document.addEventListener('click', event => {
 
 function moveMonth(direction) {
   if (weekly) return selectDay(shift(selectedDay,7*direction));
-  month = new Date(month.getFullYear(), month.getMonth() + direction, 1);
-  renderCalendar();
+  selectDay(shift(selectedDay,0,direction));
 }
 $('#prev').addEventListener('click', () => moveMonth(-1));
 $('#toggle-agenda').onclick=()=>studio.change('agenda',studio.prefs.agenda==='on'?'off':'on');
-$('#week-toggle').onclick=()=>{
+$('#month-toggle').onclick=$('#week-toggle').onclick=event=>{
+  if(weekly===(event.currentTarget.id==='week-toggle'))return;
+  if(weekly)weekScroll=monthGrid.scrollTop;
+  monthGrid.scrollTop=0;
   if (!weekly && selectedDay.slice(0,7)!==localDay(month).slice(0,7)) selectedDay=localDay(month);
   weekly=!weekly;
   studio.change("layoutWeek",weekly?"on":"off");
@@ -1483,8 +1615,7 @@ let wheelDirection = 0;
 let lastWheel = -Infinity;
 let monthMoved = false;
 monthGrid.addEventListener('wheel', event => {
-  const column=event.target.closest('.week-grid .day');
-  if (column&&column.scrollHeight>column.clientHeight) return;
+  if(weekly||monthGrid.scrollHeight>monthGrid.clientHeight+1)return;
   if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
   event.preventDefault();
   const now = performance.now();

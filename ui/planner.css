@@ -1,0 +1,122 @@
+.calendar-panel {position:relative;container:planner / inline-size}
+.calendar-header {padding-block:12px}
+.calendar-header .layout-choice {padding:3px;border-radius:8px}
+.calendar-header .layout-choice button {padding:6px 11px}
+.calendar-toolbar {position:relative;padding:10px 16px;gap:8px}
+.calendar-toolbar .search {width:clamp(138px,29%,235px)}
+.month-controls h2 {min-width:0;font-size:1.28rem}
+
+#calendar [data-hue] {
+  --session:light-dark(oklch(from var(--tone) .43 .115 calc(h + var(--rotation))),
+                       oklch(from var(--tone) .84 .09 calc(h + var(--rotation))));
+}
+:root[data-theme=mono] #calendar [data-hue] {--session:var(--ink)}
+#type-key {display:flex;align-items:center;gap:15px;padding:8px 36px 8px 14px;border-top:1px solid var(--line);
+  color:var(--muted);font-size:.82rem;overflow-x:auto;flex:none}
+#type-key:empty {display:none}
+#type-key span {white-space:nowrap}
+#type-key span::before,.timeline-dot {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--session)}
+#type-key span::before {margin-right:6px}
+.month-grid {overflow:auto;overscroll-behavior:contain;grid-template-rows:29px repeat(var(--weeks),minmax(6.5rem,1fr))}
+.weekday {position:sticky;top:0;z-index:1;background:var(--panel);font-weight:500}
+.day {position:relative;padding:4px 6px;gap:3px}
+.day-top {flex-wrap:nowrap;flex:none}
+.day-number {font-size:.93rem;font-weight:500}
+.day-top .task-pill {background:none;min-width:16px;padding:2px;color:var(--task-ink)}
+.day-top .task-pill svg {display:block;width:14px;height:14px}
+.day-add {display:none;position:absolute;top:4px;left:50%;transform:translateX(-50%);border-radius:5px;
+  width:21px;height:21px;text-align:center;color:var(--tone);background:var(--panel)}
+.day:is(:hover,:focus-visible) .day-add {display:block}
+.day-add:hover {box-shadow:inset 0 0 0 1px var(--tone)}
+.month-grid .event-pill {
+  flex:none;margin:0;border:0;border-radius:4px;font-size:.79rem;line-height:1.3;
+  background:color-mix(in srgb,var(--session) 13%,var(--panel));color:var(--session);font-weight:500;
+}
+.month-grid .event-pill.overtime {border-left:2px solid var(--danger)}
+.month-grid .event-pill:hover:not(:disabled) {background:color-mix(in srgb,var(--session) 23%,var(--panel))}
+.finished {opacity:.76}
+.day-more {padding-left:3px;font-size:.78rem}
+
+/* All seven columns share one scrolling clock. One minute is one CSS pixel. */
+.month-grid.week-grid {grid-template-columns:4.5rem repeat(7,minmax(72px,1fr));grid-template-rows:auto;align-items:stretch}
+.week-scale {position:sticky;left:0;z-index:2;background:var(--panel)}
+.week-scale>span {display:block;height:60px;text-align:center;padding-top:4px;color:var(--muted);font-size:.78rem}
+.week-column {min-width:0;border-left:1px solid var(--line)}
+.week-grid .day,.scale-head {height:42px;position:sticky;top:0;z-index:1;background:var(--panel);
+  width:100%;border:0;border-bottom:1px solid var(--line);justify-content:center}
+.week-grid .day-top {justify-content:center;gap:3px}
+.week-grid .day[aria-pressed=true] {background:var(--soft)}
+.week-name {font-size:.8rem}
+.week-column.selected {background:color-mix(in srgb,var(--soft) 45%,var(--panel))}
+.week-track {position:relative;height:calc(var(--hours) * 60px);background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 60px)}
+.week-column:not(.blocked) .week-track::before {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to bottom,#0001 var(--work-start),transparent var(--work-start) var(--work-end),#0001 var(--work-end));
+}
+.week-column.blocked .week-track small {position:sticky;top:46px;display:block;text-align:center}
+.week-column.blocked {background:repeating-linear-gradient(135deg,var(--surface),var(--surface) 6px,var(--panel) 6px,var(--panel) 12px)}
+#calendar .event-pill,#calendar .appointment summary {user-select:none;cursor:grab;touch-action:none}
+#calendar.moving,#calendar.moving * {cursor:grabbing;user-select:none}
+#calendar .drop-target {outline:2px solid var(--tone);outline-offset:-2px}
+#calendar .blocked.drop-target {outline-color:var(--danger)}
+.week-track .move-preview {position:absolute;inset-inline:0;pointer-events:none;border:2px dashed var(--tone);
+  border-radius:4px;background:color-mix(in srgb,var(--tone) 18%,transparent)}
+.week-track .move-preview.invalid {border-color:var(--danger)}
+.move-hint {position:fixed;pointer-events:none;z-index:100;background:var(--panel);color:var(--ink);
+  border:1px solid var(--tone);border-radius:5px;padding:6px 10px;font-size:.9rem;white-space:nowrap}
+.week-column.drop-target {box-shadow:inset 0 0 0 2px var(--tone)}
+.week-track .event-pill {position:absolute;padding:3px 5px;text-align:left;white-space:nowrap;overflow:hidden;
+  border-left:2px solid var(--session);box-shadow:inset 0 -1px var(--panel)}
+.resize-edge {position:absolute;inset:auto 0 0;height:7px;cursor:ns-resize;touch-action:none;display:grid;place-items:center}
+.event-pill:is(:hover,:focus-visible) .resize-edge::after {content:"";width:18px;max-width:70%;height:2px;background:currentColor;border-radius:2px}
+#calendar.resizing,#calendar.resizing * {cursor:ns-resize}
+#calendar.moving .panel-tab {pointer-events:none}
+#calendar.moving .week-free:hover:not(:disabled) {background:none;color:transparent}
+#calendar.moving .resize-edge::after {display:none}
+.week-track .event-pill:not(.brief) time {display:block;font-weight:400;font-size:.76rem}
+.week-free {position:absolute;inset-inline:0;width:100%;border:0;padding:0;overflow:hidden;background:none;color:transparent}
+.week-free:is(:hover,:focus-visible):not(:disabled) {color:var(--tone);background:color-mix(in srgb,var(--tone) 6%,transparent)}
+.now-line {position:absolute;inset-inline:0;height:2px;background:var(--tone);pointer-events:none}
+.now-line::before {content:"";position:absolute;top:-3px;left:0;width:8px;height:8px;border-radius:50%;background:inherit}
+
+.agenda .side-heading {background:none;padding:14px 16px}
+.agenda .side-heading h2 {font-size:1.48rem;margin:2px 0 4px}
+#day-appointments {gap:0;padding:8px 12px 16px}
+#day-appointments>* {flex:none}
+.agenda .appointment {display:block;background:none;border:none;padding:0;--clock-width:4.3em}
+.appointment summary {list-style:none;display:grid;grid-template-columns:var(--clock-width) 8px minmax(0,1fr) 16px;
+  position:relative;gap:8px;padding:12px 4px;cursor:pointer;align-items:start;border-radius:6px}
+.appointment summary:is(:hover,:focus-visible),.appointment[open] summary {background:var(--surface)}
+.appointment summary:focus-visible {outline-offset:-2px}
+.appointment summary time {font-size:.85rem;font-weight:500;line-height:1.7}
+.timeline-dot {position:relative;top:6px}
+.appointment:not([open]):has(+.appointment) summary::after {content:"";position:absolute;left:calc(var(--clock-width) + 15px);
+  top:30px;bottom:-14px;border-left:1px solid var(--line)}
+.appointment summary strong {font-size:1rem;font-weight:550;overflow-wrap:anywhere}
+.appointment summary small {display:block;color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.appointment summary svg {width:15px;color:var(--muted);align-self:center}
+.appointment[open]:not(.finished) summary svg {transform:rotate(90deg)}
+.appointment[open] {opacity:1}
+.session-details {padding:10px;display:grid;gap:10px;overflow-wrap:anywhere}
+.appointment-actions {justify-content:flex-start}
+.agenda .free-time {display:flex;align-items:center;gap:7px;color:var(--task-ink);padding:9px 5px;
+  font-size:.84rem;border:0;text-align:left}
+.free-time::after {content:"";flex:1;border-top:1px dashed var(--line)}
+.free-time svg {width:14px}
+.agenda .removed {font-size:.88rem;color:var(--muted);padding:10px 4px}
+.removed summary {cursor:pointer}
+@container planner (max-width:610px) {
+  .calendar-header {padding:10px;gap:6px}
+  .calendar-header h1 {font-size:1.4rem}
+  .calendar-toolbar {padding-left:10px}
+  .day {padding-inline:3px}
+  .calendar-header .pro-actions {gap:5px}
+  .month-controls {gap:4px}
+  .month-controls h2 {font-size:1.12rem}
+  .day-top:has(.task-pill)+.day-add {left:57%}
+}
+@media(max-width:790px) {
+  #calendar {grid-template-rows:minmax(490px,76dvh) auto}
+  #calendar:has(#day-panel[hidden]) {grid-template-rows:calc(100dvh - 85px);min-height:420px}
+  .agenda {max-height:75dvh}
+}

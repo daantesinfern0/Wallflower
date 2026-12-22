@@ -28,12 +28,7 @@
 #preview-dialog .pro-actions {justify-content:center;padding:8px}
 #preview-body {overflow:auto;text-align:center;max-height:70vh}
 #preview-body :is(img,canvas) {max-width:100%;height:auto}
-.month-grid.week-grid {grid-template-rows:30px minmax(0,1fr)}
-.week-grid .day {overflow-y:auto;gap:6px}
-.week-grid .event-pill {white-space:normal;overflow-wrap:anywhere;flex:none;padding:10px 6px;line-height:1.5}
-.week-grid .available {display:block;border:1px dashed var(--tone);border-radius:8px;width:100%;padding:7px 5px;color:var(--accent);font-size: 0.786rem;line-height:1.5;overflow-wrap:anywhere}
-.week-grid .available:hover {background:var(--surface)}
-.week-grid small,.blocked small {font-size: 0.714rem;color:var(--muted)}
+.blocked small {font-size: 0.714rem;color:var(--muted)}
 .day.blocked {background:repeating-linear-gradient(135deg,var(--surface),var(--surface) 6px,var(--panel) 6px,var(--panel) 12px)}
 .event-pill.overtime {border-inline-start:3px solid var(--danger)}
 #month-label {font-size:clamp(14px,1.4vw,22px)}

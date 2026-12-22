@@ -53,6 +53,8 @@ const assets = new Map([
   ['icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
   ['safety.js', ['safety.js', 'text/javascript; charset=utf-8']],
   ['schedule.js',['schedule.js','text/javascript; charset=utf-8']],
+  ['planner.js',['planner.js','text/javascript; charset=utf-8']],
+  ['planner.css',['planner.css','text/css; charset=utf-8']],
   ['professional.js',['professional.js','text/javascript; charset=utf-8']],
   ['professional.css',['professional.css','text/css; charset=utf-8']],
   ['preferences.js', ['preferences.js','text/javascript; charset=utf-8']],
@@ -441,8 +443,8 @@ const server = createServer(async (request, response) => {
     }
     const selectedAppointment = /^api\/appointments\/(\d+)$/.exec(path);
     if (method === 'PATCH' && selectedAppointment) {
-      return await protectedBody(({ day }) => {
-        store.pro.move(store,Number(selectedAppointment[1]), appointmentDay(day));
+      return await protectedBody(({ day, start, end }) => {
+        store.pro.move(store,Number(selectedAppointment[1]), appointmentDay(day),start,end);
         send(200, {});
       });
     }

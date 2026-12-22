@@ -1,6 +1,13 @@
 export const defaults={from:'09:00',to:'18:00',duration:50,buffer:0,first:1,clock:24,blocked:'',templates:[],preferred:''};
 export const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 export const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+export function movedTime(session,start=session.start) {
+  if(typeof start!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start))throw new Error('Choose a valid start time.');
+  const end=minutes(start)+minutes(session.end)-minutes(session.start);
+  if(end>=1440)throw new Error('The appointment must finish before midnight.');
+  return {start,end:clock(end)};
+}
+
 export function shift(day,days,months=0) {
   const date=new Date(day+'T12:00Z');
   if (months) {

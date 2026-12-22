@@ -563,8 +563,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       }
       touch.run(new Date().toISOString(),id);
     },
-    moveAppointment(id, day) {
-      if (db.prepare('UPDATE appointments SET day=? WHERE id=? AND cancelled=0').run(day, id).changes !== 1) {
+    moveAppointment(id, day, time) {
+      if (db.prepare('UPDATE appointments SET day=?,start=COALESCE(?,start),end=COALESCE(?,end) WHERE id=? AND cancelled=0').run(day,time?.start??null,time?.end??null,id).changes !== 1) {
         throw new Error('This appointment is no longer available.');
       }
       touch.run(new Date().toISOString(),id);

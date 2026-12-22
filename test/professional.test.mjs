@@ -39,6 +39,46 @@ test('series clamp month ends and preserve individual notes, payments and resche
   assert.equal(a.bill.payments[0].amount,1000);
   assert.equal(a.visit.moves.length,2);
 });
+test('resizing changes one occurrence, checks buffers and preserves the new length on moves',t=>{
+  const s=setup(t);
+  s.pro.book(s,booking,repeat);
+  const id=s.snapshot().appointments[0].id;
+  s.pro.configure({buffer:10});
+  s.pro.move(s,id,booking.day,undefined,'09:35');
+  assert.equal(s.snapshot().appointments[0].end,'09:35');
+  s.pro.move(s,id,booking.day,undefined,'10:15');
+  s.pro.book(s,{...booking,patient:{...patient,newId:'SECOND'},start:'10:25',end:'11:15'},{});
+  assert.throws(()=>s.pro.move(s,id,booking.day,undefined,'10:16'),/gap/);
+  for(const invalid of ['09:00','08:59','24:00','12:60',null])
+    assert.throws(()=>s.pro.move(s,id,booking.day,undefined,invalid),/end time/);
+  assert.throws(()=>s.pro.move(s,id,'2024-02-01',undefined,'11:00'),/same day/);
+  s.pro.move(s,id,'2024-02-01','12:00');
+  const rows=s.snapshot().appointments;
+  const item=rows.find(a=>a.id===id);
+  assert.equal(item.end,'13:15');
+  assert.deepEqual(item.visit.moves.map(m=>m.end),['09:50','09:35','10:15']);
+  assert.equal(rows.find(a=>a.day==='2024-02-29').end,'09:50');
+});
+
+test('time moves preserve stored duration, series siblings, notes and prior times',t=>{
+  const s=setup(t);
+  s.pro.book(s,{...booking,end:'10:13'},repeat);
+  const id=s.snapshot().appointments[0].id;
+  s.saveNote(id,'Fictional draft','draft');
+  s.pro.move(s,id,booking.day,'08:15');
+  s.pro.move(s,id,'2024-02-01','14:37');
+  const [item,sibling]=s.snapshot().appointments;
+  assert.deepEqual([item.day,item.start,item.end],['2024-02-01','14:37','15:50']);
+  assert.deepEqual(item.visit.moves.map(m=>[m.start,m.end]),[['09:00','10:13'],['08:15','09:28']]);
+  assert.equal(s.getNote(id).html,'Fictional draft');
+  assert.equal(sibling.start,'09:00');
+  s.pro.configure({buffer:10});
+  assert.throws(()=>s.pro.move(s,id,sibling.day,'10:15'),/gap/);
+  assert.throws(()=>s.pro.move(s,id,item.day,'23:00'),/midnight/);
+  assert.throws(()=>s.pro.move(s,id,item.day,'14:70'),/valid start/);
+  assert.deepEqual(s.snapshot().appointments[0],item);
+});
+
 test('blocked dates and gaps reject a whole series atomically',t=>{
   const s=setup(t);
   s.pro.configure({blocked:'2024-03-31',buffer:20});

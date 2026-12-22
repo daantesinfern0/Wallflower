@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="professional.css">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="planner.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
@@ -74,10 +75,14 @@
       </li>
     </template>
     <main id="calendar" class="view split">
-      <section class="panel calendar-panel" aria-label="Month calendar">
+      <section class="panel calendar-panel" aria-labelledby="month-label">
         <header class="section-header calendar-header">
-          <div><h1>Calendar</h1><p class="muted">Your appointments and sessions</p></div>
-          <div class="pro-actions"><button class="icon-button" id="toggle-agenda" aria-controls="day-panel" aria-label="Show or hide day schedule" title="Show or hide day schedule" aria-expanded="true" data-icon="columns"></button><button id="week-toggle" class="quiet" aria-pressed="false">Week</button>
+          <h1>Calendar</h1>
+          <div class="pro-actions">
+          <div class="layout-choice" role="group" aria-label="Calendar view">
+            <button id="month-toggle" aria-pressed="true">Month</button>
+            <button id="week-toggle" aria-pressed="false">Week</button>
+          </div>
           <button id="new-appointment" class="primary"><span data-icon="plus"></span>New appointment</button></div>
         </header>
         <div class="calendar-toolbar">
@@ -91,7 +96,9 @@
           </div>
           <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Find a session"></label>
         </div>
+        <button class="panel-tab" id="toggle-agenda" aria-controls="day-panel" aria-label="Hide daily schedule" aria-expanded="true" data-icon="right"></button>
         <div id="month-grid" class="month-grid"></div>
+        <div id="type-key" aria-label="Session types"></div>
         <div id="search-results" class="search-results" hidden></div>
       </section>
       <aside id="day-panel" class="panel agenda" aria-label="Appointments for selected day">
@@ -105,7 +112,7 @@
       <div id="task-preview" role="group" aria-labelledby="task-preview-title" hidden></div>
     </main>
     <main id="notes" class="view split" aria-label="Notes" hidden>
-      <button id="toggle-client-panel" class="icon-button" data-icon="sidebar" aria-label="Hide client panel" aria-controls="client-panel" aria-expanded="true" aria-keyshortcuts="Control+Shift+F"></button>
+      <button id="toggle-client-panel" class="panel-tab" data-icon="left" aria-label="Hide client panel" aria-controls="client-panel" aria-expanded="true" aria-keyshortcuts="Control+Shift+F"></button>
       <section class="panel editor-panel" aria-label="Session note">
 
         <div id="note-empty" class="empty">

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { conflict, dates, preferences, shift } from './ui/schedule.js';
+import { conflict, dates, movedTime, preferences, shift } from './ui/schedule.js';
 import { deadlineValue } from './reminders.mjs';
 import { localDay } from './ui/payment-report.js';
 
@@ -82,15 +82,22 @@ export function professional(db,library,transaction) {
       return id||first;
     });
   }
-  function move(store,id,day) {
+  function move(store,id,day,start,end) {
     transaction(()=>{
       const old=session(id);
       if (!old) throw new Error('Session unavailable.');
-      const problem=conflict(day,old.start,old.end,db.prepare('SELECT * FROM appointments WHERE id<>? AND day=?').all(id,day),config());
+      const time=movedTime(old,start);
+      if(end!==undefined){
+        if(day!==old.day || start!==undefined || typeof end!=='string' ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end<=old.start)
+          throw new Error('Choose an end time after the start on the same day.');
+        time.end=end;
+      }
+      const problem=conflict(day,time.start,time.end,db.prepare('SELECT * FROM appointments WHERE id<>? AND day=?').all(id,day),config());
       if (problem) throw new Error(problem);
       const data=get(old.patient_id);
-      moved((data.visits??={})[id]??={},old,{...old,day});
-      store.moveAppointment(id,day);
+      moved((data.visits??={})[id]??={},old,{...old,day,...time});
+      store.moveAppointment(id,day,time);
       put(old.patient_id,data);
     });
   }
