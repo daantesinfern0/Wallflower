@@ -158,6 +158,10 @@ export function clientLibrary(db, vault, defaults) {
   }
   return {
     therapist, saveProfile, document, documents,
+    fileDetails(client,id){
+      const {filename,size}=read(client,id);
+      return {filename,size};
+    },
     *searchable() {
       for(const row of db.prepare("SELECT client_id,id,metadata FROM client_documents WHERE id!='@care' UNION ALL SELECT NULL,id,metadata FROM shared_documents").iterate()){
         const {client_id:client,id,metadata}=row;

@@ -46,9 +46,9 @@ export function setupStudio($,save) {
   nav.innerHTML=categories.map(([name,icon])=>`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
   const keywords={Security:'clipboard capture password recovery key Windows Hello',Appearance:'font color accent typography dark polished monochrome black white amoled light text size '+fontPairs.map(p=>p.heading+' '+p.body).join(' '),
     Calendar:'duration buffer blocked hours week',Notes:'templates versions line spacing',Accessibility:'zoom keyboard shortcuts contrast reduce motion',
-    General:'date format launch startup',Storage:'deleted restore recycle bin',Notifications:'reminders quiet hours'};
+    General:'date format launch startup',Storage:'disk space size files attachments resources deleted restore recycle bin',Notifications:'reminders quiet hours'};
   const entries=()=>categories.map(([name])=>({name,text:[name,keywords[name],...blocks.filter(b=>b.dataset.group===name)
-    .map(b=>[...b.querySelectorAll('legend,h2,label,button')].map(n=>n.textContent.trim()).join(' '))].join(' ')}));
+    .map(b=>[...b.querySelectorAll('legend,h2,label,button')].filter(n=>!n.closest('#space-report')).map(n=>n.textContent.trim()).join(' '))].join(' ')}));
   function show(name,reset=true){
     if(reset){find.value='';for(const b of nav.children)b.hidden=false; $('#settings-match').textContent='';}
     for(const b of nav.children) b.setAttribute('aria-current',b.dataset.category===name?'page':'false');
@@ -57,6 +57,7 @@ export function setupStudio($,save) {
     $('#settings-title').textContent=name;
     $('#settings-status').textContent='';
     $('.settings-panel').scrollTop=0;
+    nav.dispatchEvent(new Event('categorychange'));
   }
   nav.onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.category);};
   find.oninput=()=>{

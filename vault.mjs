@@ -107,7 +107,10 @@ function migrate(file,key,profile,metadata,legacy) {
     if (data) {
       target.restore(data);
       target.reminders.configure(data.reminders.settings);
-    } else target.library.saveProfile(profile);
+    } else {
+      target.library.saveProfile(profile);
+      target.safety.set('welcome',4);
+    }
     target.close();
     target=null;
     if (plaintext(staging)) fail('Failed to encrypt workspace.');

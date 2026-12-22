@@ -1,3 +1,4 @@
+import { driveSpace, storageReport } from './storage.mjs';
 import { searchWorkspace } from './search.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { clientLibrary } from './library.mjs';
@@ -187,6 +188,23 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     safety,
     pro,
     search(input) { return searchWorkspace(db,library,pro,clientSettings(),bills,input); },
+    driveSpace:()=>driveSpace(filename),
+    storage:()=>storageReport(db,filename,library,safety,clientSettings().privacy==='on'),
+    advanceWelcome({step,values}){
+      return transaction(()=>{
+        if(![4,5,6,7].includes(step)||step!==safety.get('welcome'))throw new Error('Reopen the workspace to continue setup.');
+        if(step===4 && values){
+          if(!isFont(values.font))throw new Error('Select a font.');
+          this.savePreferences(values.theme,values.accent,undefined,values.font);
+        }
+        if(step===5 && values){
+          const {currency,fee,from,to,duration,buffer}=values;
+          saveSettings(validateFee({currency,fee}));
+          pro.configure({...pro.config(),from,to,duration,buffer});
+        }
+        safety.set('welcome',step===7?null:step+1);
+      });
+    },
     checkIntegrity() {
       if (db.prepare('PRAGMA integrity_check(1)').get().integrity_check!=='ok' ||
           db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace integrity check failed.');
@@ -477,6 +495,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
           }
         }
         safety.restore(data);
+        safety.set('welcome',null);
         pro.clearUndo();
         finish?.();
       });

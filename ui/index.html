@@ -13,12 +13,14 @@
   <link rel="stylesheet" href="security.css">
   <link rel="stylesheet" href="professional.css">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="workspace.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body>
   <header class="app-header" hidden>
     <span class="brand"><span class="brand-icon" data-icon="flower"></span>Wallflower</span>
     <div class="workspace-status">
+      <button id="space-warning" class="compact danger" hidden title="Low disk space · Review storage">Low disk space</button>
       <button id="return-session" hidden class="quiet compact">Return to session</button>
       <button id="global-find" title="Search workspace (Ctrl+K)" aria-label="Search workspace"><span data-icon="search"></span><span>Search</span><kbd>Ctrl K</kbd></button>
       <button id="quick-alerts" class="icon-button alert-bell" title="Quick notifications" aria-label="Quick notifications" popovertarget="alert-drawer" aria-expanded="false"><span data-icon="bell"></span><span class="alert-count" hidden></span></button>
@@ -271,6 +273,16 @@
             <button class="quiet" data-transfer="stop-backups" hidden>Turn off</button>
           </div>
         </section>
+        <section class="security-settings" data-group="Storage" id="space-panel">
+          <header><h2>Workspace storage</h2><button id="space-refresh" class="quiet compact">Refresh</button></header>
+          <p id="space-status" role="status" class="muted"></p>
+          <div id="space-report"></div>
+          <div class="security-actions">
+            <button id="space-shared" class="quiet">Shared library</button>
+            <button id="space-backups" class="quiet">Backup settings</button>
+            <button id="space-check" class="quiet">Check database</button>
+          </div>
+        </section>
         <section class="security-settings" data-group="Storage"><h2>Recycle bin</h2>
           <p class="muted">Recover deleted profiles, resources, notes and treatment plans, or return removed appointments to the calendar. Emptying the bin leaves existing backups and exported files unchanged.</p>
           <div class="security-actions">
@@ -334,10 +346,54 @@
     </section>
   </main>
   <p id="notice" class="notice" role="status" hidden></p>
+  <dialog id="welcome-dialog" aria-labelledby="welcome-title">
+    <form id="welcome-form" autocomplete="off">
+      <header class="dialog-heading"><div><small id="welcome-count"></small><h2 id="welcome-title"></h2></div></header>
+      <div class="dialog-body">
+        <section id="welcome-appearance">
+          <p>Preview your workspace. You can change these choices in Settings at any time.</p>
+          <h3>Theme</h3><div id="choose-theme"></div>
+          <h3>Accent</h3><div id="choose-accent"></div>
+          <label>Typography<select name="font"></select></label>
+          <div class="type-sample"><h2>Session notes</h2><p>What felt different this week?</p><strong>Treatment Plan</strong></div>
+        </section>
+        <section id="welcome-practice">
+          <p>Set defaults for new appointments. You can adjust individual sessions later.</p>
+          <div class="form-row">
+            <label>Currency<select name="currency"></select></label>
+            <label>Default fee<input name="fee" inputmode="decimal" maxlength="14" placeholder="No default fee"></label>
+            <label>Start of working day<input name="from" type="time" required></label>
+            <label>End of working day<input name="to" type="time" required></label>
+            <label>Session length in minutes<input name="duration" type="number" min="1" max="720" required></label>
+            <label>Break between sessions in minutes<input name="buffer" type="number" min="0" max="180" required></label>
+          </div>
+          <p class="muted">Your default fee also fills in consent forms. The session length here controls calendar appointments.</p>
+        </section>
+        <section id="welcome-backup">
+          <p id="welcome-backup-status" role="status"></p>
+          <p class="muted">A recovery key helps reset your password. To recover records after device loss, keep encrypted backups on a separate drive.</p>
+          <button type="button" class="quiet" id="welcome-schedule">Set up automatic backups</button>
+        </section>
+        <section id="welcome-ready">
+          <p>Your encrypted workspace is ready. Start with the calendar or create your first client profile.</p>
+          <p class="muted">Press Ctrl+K to search, or F1 for keyboard shortcuts.</p>
+        </section>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer"><button id="welcome-alt" type="button" class="quiet">Skip</button><button id="welcome-next" class="primary">Continue</button></footer>
+    </form>
+  </dialog>
   <dialog id="therapist-dialog" aria-labelledby="therapist-heading">
     <form id="therapist-form" autocomplete="off">
       <header class="dialog-heading"><span class="brand-icon" data-icon="flower"></span><h2 id="therapist-heading"></h2></header>
       <div class="dialog-body">
+        <section id="welcome-intro" hidden>
+          <h3>A private workspace on this computer</h3>
+          <p>Manage sessions, notes and payments offline. Your records stay in a local encrypted database.</p>
+          <p>Start with your professional details, then create a password and save your recovery key. Appearance, fees, working hours and backups are optional.</p>
+          <p class="muted">Moving from another device? Create this workspace first, then restore your encrypted backup in Settings under Backup &amp; recovery.</p>
+        </section>
+        <fieldset id="profile-fields">
         <p class="muted">Set up your therapist profile for welcome emails and consent forms. You can change these details in Settings.</p>
         <div class="form-row">
           <label>Professional name (required)<input name="name" required maxlength="100" autofocus></label>
@@ -360,6 +416,7 @@
           </div>
           <label>Cancellation, rescheduling and late fees<textarea name="cancellation" rows="2" maxlength="1000"></textarea></label>
         </details>
+        </fieldset>
         <section id="setup-password">
           <h3>Protect your workspace</h3>
           <div class="form-row">
@@ -370,7 +427,7 @@
         </section>
         <p class="form-error" role="alert" hidden></p>
       </div>
-      <footer class="dialog-footer"><button id="cancel-therapist" class="quiet" type="button" data-close-dialog>Cancel</button><button id="save-therapist" class="primary">Save profile</button></footer>
+      <footer class="dialog-footer"><button id="profile-back" class="quiet" type="button" hidden>Back</button><button id="cancel-therapist" class="quiet" type="button" data-close-dialog>Cancel</button><button id="save-therapist" class="primary">Save profile</button></footer>
     </form>
   </dialog>
   <dialog id="templates-dialog" aria-labelledby="templates-heading">

@@ -1,3 +1,4 @@
+import { createWorkspaceTools } from './workspace.js';
 import { setupStudio } from './studio.js';
 import { installFinder } from './finder.js';
 import { shortDate } from './preferences.js';
@@ -537,6 +538,7 @@ function updateView(next, clientId) {
   }
   if (next === 'calendar') renderCalendar();
   if (next === 'settings') safety.health().catch(error=>notify(error.message));
+  workspaceTools.storage();
   clearTimeout(taskMidnight);
   if (next === 'tasks') openTaskLists();
   if (next === 'notes') renderHistory();
@@ -1004,10 +1006,10 @@ $('#schedule-session').addEventListener('click', async () => {
   openAppointment(null, planClientId ?? currentSession.patient_id);
 });
 
-function applyPreferences(theme, accent) {
+function applyPreferences(theme, accent, font=settings.elements.font.value) {
   document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'studio' : 'light') : theme;
   document.documentElement.dataset.accent = accent;
-  document.documentElement.dataset.font = settings.elements.font.value || defaultFont;
+  document.documentElement.dataset.font = font || defaultFont;
 }
 
 const settings = $('#settings-form');
@@ -1062,6 +1064,7 @@ function saveOptions(change) {
 function showPrivacy() {
   const hidden = data.clientSettings.privacy === 'on';
   document.body.classList.toggle('private',hidden);
+  workspaceTools.storage();
   const button = $('#privacy');
   button.innerHTML = renderIcon(hidden?'hidden':'eye');
   button.setAttribute('aria-pressed',String(hidden));
@@ -1143,7 +1146,10 @@ settings.addEventListener('change', async event => {
     }
   });
 });
-systemTheme.addEventListener('change', () => applyPreferences(settings.elements.theme.value, settings.elements.accent.value));
+systemTheme.addEventListener('change', () => {
+  if($('#welcome-dialog').open)workspaceTools.preview();
+  else applyPreferences(settings.elements.theme.value, settings.elements.accent.value);
+});
 
 const lockScreen = $('#lock-screen');
 const unlockForm = $('#unlock-form');
@@ -1169,6 +1175,16 @@ setInterval(()=>{
   if (workspaceOpen && !locking && safety.status?.desktop)
     safety.health().catch(()=>{});
 },30000);
+const workspaceTools=createWorkspaceTools({$,api,escape,notify,practice,studio,settings,safety,navigate,
+  submitDialog,showFormError,applyPreferences,getData:()=>data,
+  async refresh(){
+    await reloadData();
+    loadAppearance(data.preferences);
+    settings.elements.currency.value=data.clientSettings.currency;
+    settings.elements.defaultFee.value=amount(data.clientSettings.fee,data.clientSettings.currency);
+    renderCalendar();
+  }
+});
 const transferDialog = $('#transfer-dialog');
 const transferForm = $('#transfer-form');
 let transferMode, statement;
@@ -1242,6 +1258,7 @@ transferForm.addEventListener('submit', event => {
       if (transferMode==='restore') {location.reload();return;}
       transferDialog.close();
       await safety.health();
+      workspaceTools.backupStatus();
       notifications.changed();
       notify(transferMode==='verify'?'Backup verified. Your workspace is unchanged.':
         transferMode==='stop-backups'?'Automatic backups turned off.':'Encrypted backup created and verified.');
@@ -1288,6 +1305,7 @@ function hideWorkspace() {
   if ($('#alert-drawer').matches(':popover-open')) $('#alert-drawer').hidePopover();
   notifications.stop();
   $('.workspace').hidden = true;
+  workspaceTools.storage();
   $('.app-header').hidden = true;
   $('#notice').hidden = true;
   for (const dialog of $$('dialog[open]')) dialog.close();
@@ -1391,6 +1409,7 @@ async function openWorkspace() {
   workspaceOpen = true;
   notifications.start();
   await safety.health(true);
+  if(safety.status.welcome)workspaceTools.welcome(safety.status.welcome);
   lastActivity = security.activeAt;
   lastPulse = lastActivity;
   checkIdle();

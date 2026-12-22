@@ -9,23 +9,52 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
   }
   fields.practice.onchange = practiceType;
   setup.onclose = ()=>form.reset();
+  form.addEventListener('invalid',event=>{
+    const details=event.target.closest('details');
+    if(details)details.open=true;
+  },true);
   function editProfile(profile, createPassword, onComplete) {
     form.reset();
     showFormError(form);
     for (const [key,value] of Object.entries(profile ?? {})) fields.namedItem(key).value = value;
     practiceType();
-    $('#therapist-heading').textContent = profile ? 'Therapist profile' : 'Welcome to Wallflower';
     $('#cancel-therapist').hidden = !profile;
-    $('#save-therapist').textContent = profile ? 'Save profile' : 'Open workspace';
-    $('#setup-password').hidden = !createPassword;
-    for (const input of [fields.next,fields.confirmation]) {
-      input.required = createPassword;
-      input.disabled = !createPassword;
+    let step;
+    function showStep(n) {
+      step=n;
+      showFormError(form);
+      $('#welcome-intro').hidden=n!==1;
+      $('#profile-fields').hidden=n!==2;
+      $('#profile-fields').disabled=n===1;
+      $('#profile-back').hidden=!createPassword||n===1;
+      $('#setup-password').hidden=n!==3;
+      $('#therapist-heading').textContent=createPassword
+        ? n+' of 7 · '+['Welcome to Wallflower','Your practice','Workspace security'][n-1] : 'Therapist profile';
+      $('#save-therapist').textContent=createPassword?['Get started','Continue','Create workspace'][n-1]:profile?'Save profile':'Open workspace';
+      for (const input of [fields.next,fields.confirmation]) {
+        input.required=n===3;
+        input.disabled=n!==3;
+        if(n!==3){
+          input.value='';
+          if(input.type==='text')input.parentElement.querySelector('button').click();
+          input.dispatchEvent(new Event('input'));
+        }
+      }
+      setup.scrollTop=0;
+      if(setup.open)(n===3?fields.next:n===2?fields.namedItem('name'):$('#save-therapist')).focus();
     }
+    showStep(createPassword?1:2);
+    $('#profile-back').onclick=()=>showStep(step-1);
     form.querySelector('details').open = false;
     setup.oncancel = event => { if (!profile) event.preventDefault(); };
     form.onsubmit = event=>{
       event.preventDefault();
+      if(createPassword&&step<3){
+        if(step===2 && (!fields.namedItem('name').value.trim()||fields.organization.required&&!fields.organization.value.trim()))
+          return showFormError(form,'Enter your professional name and, if applicable, your organization.');
+        showStep(step+1);
+        return;
+      }
       submitDialog(form,async ()=>{
         const {next,confirmation,...values} = Object.fromEntries(new FormData(form));
         const result = createPassword ? await api('setup','POST',{profile:values,next,confirmation})

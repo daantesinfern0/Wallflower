@@ -1,0 +1,55 @@
+#welcome-dialog {width:min(770px,95vw)}
+#welcome-dialog .dialog-heading,#therapist-dialog .dialog-heading {padding:20px 24px;background:var(--surface)}
+#welcome-count {display:block;margin-bottom:6px;color:var(--tone);font-weight:600}
+#welcome-title:focus {outline:none}
+#profile-fields,#welcome-intro,#welcome-form section {display:grid;gap:16px;min-width:0;line-height:1.55}
+#profile-fields {margin:0;padding:0;border:0}
+#welcome-intro {padding-block:14px}
+#welcome-intro h3 {font-size:1.36rem}
+#welcome-form .dialog-body {padding:24px}
+#welcome-appearance {gap:12px}
+#welcome-appearance .theme-options label {padding:7px}
+#welcome-form .dialog-footer {position:sticky;bottom:0}
+#welcome-form .theme-options label,#welcome-form .accent-options label {display:flex;align-items:center;font-size:.9rem}
+#welcome-form :is(.theme-options,.accent-options) input {width:16px;height:16px;margin:0}
+#welcome-form label:has(input[type=radio]:checked) {border-color:var(--tone);background:var(--soft)}
+#welcome-form .type-sample {margin:0}
+#welcome-form .form-row {gap:14px}
+#welcome-schedule {justify-self:start}
+#profile-back,#welcome-alt {margin-right:auto}
+#space-panel {border:0;padding-top:4px}
+#space-panel header,.space-row {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#space-report {display:grid;gap:14px;font-variant-numeric:tabular-nums;min-width:0}
+#space-status:empty,#space-report:empty {display:none}
+.space-overview {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.space-overview div {padding:14px;background:var(--surface);border-radius:8px}
+.space-overview dt,.space-row small,#space-panel p {font-size:.91rem;color:var(--muted)}
+.space-overview dd {margin:4px 0 0;font-size:1.38rem;font-weight:500}
+.space-bars {display:grid;gap:10px}
+.space-bars div {display:grid;grid-template-columns:minmax(0,1fr) minmax(50px,1fr) 6.5em;gap:12px;align-items:center}
+.space-bars progress {width:100%;height:7px;appearance:none;border:0}
+.space-bars progress::-webkit-progress-bar {background:var(--surface);border-radius:4px}
+.space-bars progress::-webkit-progress-value {background:var(--tone);border-radius:4px}
+.space-bars strong {text-align:right;font-weight:500}
+#space-report details {border-top:1px solid var(--line);padding:12px 0;min-width:0}
+#space-report summary {font-weight:600;cursor:pointer}
+#space-report details p {margin:8px 0}
+.space-row {text-align:left;border:0;padding:10px;width:100%}
+.space-row small {display:block}
+.space-row strong {flex:none;color:var(--tone)}
+.space-row span {overflow-wrap:anywhere}
+#space-panel .space-low {color:var(--danger);font-weight:600}
+#space-warning {white-space:normal}
+.app-header:has(#space-warning:not([hidden])) .local {display:none}
+@media(max-width:600px) {
+  .space-overview,#welcome-form .form-row {grid-template-columns:1fr}
+  .space-bars div {grid-template-columns:1fr auto}
+  .space-bars progress {display:none}
+}
+@media(max-height:720px) {
+  #welcome-form .dialog-body {padding:14px 20px}
+  #welcome-appearance {gap:8px}
+  #welcome-dialog .dialog-heading {padding-block:14px}
+  #welcome-form .type-sample {padding:12px}
+  #welcome-form .type-sample p {margin:6px 0}
+}

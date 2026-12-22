@@ -7,6 +7,7 @@ export function safetyControls({$,api,escape,notify,showFormError,submitDialog,f
   let state,warning,doc;
   async function health(start=false) {
     state=await api('safety');
+    $('#space-warning').hidden=!state.drive?.low;
     const {enabled,desktop,busy,success,verified,next,count,failure,retention,folder}=state;
     $('#bin-days').value=retention;
     $('#backup-health').hidden=!desktop;
@@ -55,6 +56,7 @@ export function safetyControls({$,api,escape,notify,showFormError,submitDialog,f
       if (days>=state.retention || confirm('Items older than '+days+' days will be permanently removed now. Continue?'))
         await api('safety','PUT',{days});
       await health();
+      event.target.dispatchEvent(new Event('retentionupdated'));
     } catch(error) {event.target.value=state.retention;notify(error.message);}
   };
   async function list() {

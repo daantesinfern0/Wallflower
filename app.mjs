@@ -48,6 +48,8 @@ const assets = new Map([
   ['', ['index.html', 'text/html; charset=utf-8']],
   ['style.css', ['style.css', 'text/css; charset=utf-8']],
   ['ui.js', ['ui.js', 'text/javascript; charset=utf-8']],
+  ['workspace.js',['workspace.js','text/javascript; charset=utf-8']],
+  ['workspace.css',['workspace.css','text/css; charset=utf-8']],
   ['icons.js', ['icons.js', 'text/javascript; charset=utf-8']],
   ['safety.js', ['safety.js', 'text/javascript; charset=utf-8']],
   ['schedule.js',['schedule.js','text/javascript; charset=utf-8']],
@@ -209,7 +211,14 @@ const server = createServer(async (request, response) => {
     }
     if (!access.getSession(request)) return locked();
     const store=vault.store;
-    if (path==='api/safety' && method==='GET') return send(200,{...backups.status(),desktop,resume:store.safety.get('resume')});
+    if(method==='GET' && path==='api/storage')return send(200,store.storage());
+    if(method==='POST' && path==='api/welcome')return await protectedBody(body=>{
+      store.advanceWelcome(body);
+      if(body.step===4 && body.values)vault.appearance();
+      send(200,{});
+    },4096);
+    if (path==='api/safety' && method==='GET') return send(200,{...backups.status(),desktop,resume:store.safety.get('resume'),
+      welcome:store.safety.get('welcome'),drive:store.driveSpace()});
     if (path==='api/integrity' && method==='POST') return await protectedBody(async(_,active)=>{
       await backups.perform('integrity');
       if (access.getSession(request)!==active) return locked();
