@@ -89,6 +89,25 @@
 :root[data-theme="mono"], :root[data-theme="mono"] :is(dialog,[popover]) { filter: grayscale(1); }
 :root[data-theme="mono"] dialog::backdrop { background: #000b; }
 * { box-sizing: border-box; }
+/* Keep the native drag target wide while only painting the inner capsule. */
+@media (forced-colors: none) {
+  ::-webkit-scrollbar { width: 16px; height: 16px; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    border: 5px solid transparent;
+    border-radius: 16px;
+    background-color: color-mix(in srgb, var(--tone) 67%, transparent);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:vertical { min-height: 42px; }
+  ::-webkit-scrollbar-thumb:horizontal { min-width: 42px; }
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 4px;
+    background-color: color-mix(in srgb, var(--tone) 85%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:active { border-width: 3px; background-color: var(--tone); }
+}
 body { margin: 0; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
