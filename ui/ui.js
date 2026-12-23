@@ -88,7 +88,8 @@ const taskPanels = $$('.task-panel').map(panel => createTaskPanel(panel, { api, 
 const practice = createPractice({ $, api, byClient, escape, submitDialog, showFormError, notify, copy:copyText,
   async changed(id){await reloadData();if(view==='clients') clients.show(id);else if(view==='notes') renderHistory();} });
 const clients = createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
-  api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate });
+  api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate,
+  planEvery:()=>notifications.planEvery(),prepare:id=>pro.prepare(byAppointment(id)) });
 const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
 const notifications = createNotifications({ $, escape, api, money, getData:()=>data, notify,
   open:openReminder, isOpen:()=>workspaceOpen && !locking, isPrivate:()=>data.clientSettings.privacy==='on' });
@@ -1184,7 +1185,7 @@ installFinder({$,api,studio,navigate,notify,notifications,taskPanels,current:()=
     }
     if(kind==='Resources')return practice.openResources(client,id,client===null);
     await navigate('clients',client);
-    if(kind==='Payments')$('#client-results [data-bill="'+id+'"]')?.focus();
+    if(kind==='Payments' && view==='clients')clients.reviewBill(id);
   }
 });
 const currencyNames = new Intl.DisplayNames(['en'],{ type:'currency' });

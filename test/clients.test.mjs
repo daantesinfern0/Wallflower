@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openStore } from '../store.mjs';
-import { clientRecords } from '../ui/clients.js';
+import { clientRecords, matchesClient } from '../ui/clients.js';
 import { parseFee, amount, received } from '../ui/money.js';
 import { encryptBackup, decryptBackup } from '../transfer.mjs';
 
@@ -23,6 +23,38 @@ const appointment = (day,patient=existing) => ({
   patient, day, start:'09:00',end:'10:00',title:'Example',summary:'',mode:'Online',session_type:'Individual'
 });
 const at = (db,time) => clientRecords(db.snapshot(),new Date(time))[0];
+
+test('client filters track scheduling, notes, review intervals and payments',t=>{
+  const db=workspace(t),now=new Date('2026-01-08T12:00');
+  const past=db.saveAppointment({...appointment('2026-01-08',client),terms:{currency:'USD',fee:12000}});
+  const match=(key,every=1)=>matchesClient(clientRecords(db.snapshot(),now)[0],key,now,every);
+  for(const key of ['today','missing','unscheduled','due','review'])assert.ok(match(key),key);
+  assert.equal(match('review',2),false);
+  db.saveNote(past,'<p>Fictional session</p>','Fictional session');
+  db.saveBill(past,{currency:'USD',fee:12000,payments:[{amount:12000,day:'2026-01-08',method:''}]});
+  const next=db.saveAppointment(appointment('2026-01-09'));
+  for(const key of ['missing','due','unscheduled'])assert.equal(match(key),false,key);
+  assert.ok(match('upcoming'));
+  db.cancelAppointment(next);
+  assert.equal(match('upcoming'),false);
+  assert.ok(match('unscheduled'));
+});
+
+test('client desk, discreet preference and pin survive restore without changing the client status',t=>{
+  const db=workspace(t),target=workspace(t);
+  db.saveAppointment(appointment('2026-01-08',client));
+  db.saveClientSettings({layout:'desk',discreet:'on'});
+  db.library.care(client.newId,{...db.library.care(client.newId),status:'On hold',pinned:true});
+  target.restore(db.backup());
+  const data=target.snapshot();
+  assert.equal(data.clientSettings.layout,'desk');
+  assert.equal(data.clientSettings.discreet,'on');
+  assert.equal(data.patients[0].care.status,'On hold');
+  assert.ok(matchesClient(clientRecords(data)[0],'pinned'));
+  target.saveClientSettings({layout:'directory'});
+  assert.equal(target.snapshot().clientSettings.layout,'directory');
+  assert.throws(()=>target.saveClientSettings({discreet:'bad'}));
+});
 const payment = {amount:40000,day:'2026-01-01',method:'Cash'};
 
 test('a standalone profile can have a plan before its first booking and survives restore', t=>{

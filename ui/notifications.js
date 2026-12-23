@@ -410,6 +410,7 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
     },
     view(){menu=null;close();render();if(!inbox.hidden) refresh();},
     overlaps:()=>feed?.settings.overlaps ?? true,
+    planEvery:()=>feed?.settings.planEvery??5,
     stop(){clearTimeout(undoTimer);undo=menu=sessionBaseline=null;filter='active';onlyUnread=false;expandedGroups.clear();clearTimeout(timer);clearTimeout(dirtyTimer);close();feed=null;lastDue=null;drawer.replaceChildren();inbox.replaceChildren();panelMarkup.delete(inbox);panelMarkup.delete(drawer);}
   };
 }

@@ -31,159 +31,221 @@ export function clientRecords(data, now = new Date()) {
   });
 }
 
+export function matchesClient(r,filter,now,planEvery){
+  const c=r.client;
+  const status=c.archived?'Archived':c.care?.status||'Active';
+  switch(filter){
+    case '':return true;
+    case 'today':return r.sessions.some(s=>!s.cancelled && s.day===localDay(now));
+    case 'upcoming':return !!r.next;
+    case 'unscheduled':return !r.next && !['Archived','Completed'].includes(status);
+    case 'pinned':return !!c.care?.pinned;
+    case 'due':return [...r.totals.values()].some(t=>t.due>0);
+    case 'missing':return r.sessions.some(s=>!s.cancelled && !s.note_preview?.trim() && new Date(s.day+'T'+s.end)<=now);
+    case 'review':return r.sessions.filter(s=>{
+      const end=Date.parse(s.day+'T'+s.end);
+      return !s.cancelled && end<=now && (!c.plan_updated || end>Date.parse(c.plan_updated));
+    }).length>=planEvery;
+    default:return status===filter;
+  }
+}
+
 export function createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
-  api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate }) {
+  api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate, planEvery, prepare }) {
   const results = $('#client-results'), search = $('#client-search');
   const filter = $('#client-filter'), sort = $('#client-sort');
   const form = $('#billing-form'), entries = $('#payment-entries');
   const fields = form.elements;
-  let selected, billingSession, timer, saving;
+  let selected, billingSession, timer, saving,tab='Overview',sessionQuery='';
+  let directoryScroll=0,listScroll=0,detailScroll=0;
+  const folded=new Set();
   const preferences = () => getData().clientSettings;
-  const privateMode = () => preferences().privacy === 'on';
-  const layout = () => preferences().layout || 'profiles';
+  const discreet=()=>preferences().discreet==='on';
+  const privateMode = () => preferences().privacy === 'on'||discreet();
+  const layout = () => preferences().layout==='desk'?'desk':'directory';
   const date = session => session ? displayDate(session.day) : '—';
   const metric = (label, value) => `<span class="client-field"><small>${label}</small>${escape(value || '—')}</span>`;
   const allSums = (r,key) => Array.from(r.totals, ([code, sums]) => sums[key] ? money(sums[key],code) : '')
     .filter(Boolean).join(' · ');
-  const balance = r => {
-    if (privateMode()) return '';
-    const due = allSums(r,'due');
-    return `<span class="client-field"><small>${allSums(r,'paid') || money(0,preferences().currency)} paid</small>
-      ${due ? '<strong class="amount-due">' + due + ' due</strong>' : r.totals.size ? 'Settled' : 'No balance'}</span>`;
-  };
-  const identity = c => `<span class="client-identity">${avatar(c)}<span><strong>${escape(c.name)}</strong>
-    <small>${escape(c.id)} · ${escape(c.archived?'Archived':c.care.status||'Active')}</small></span></span>`;
-  function metrics(r) {
-    const last = r.latest || r.next;
-    return `<div class="client-metrics">${metric('First session',date(r.first))}${metric('Latest session',date(r.latest))}
-      ${metric('Source',r.client.source)}${metric('Session type',last?.session_type || last?.title)}</div>`;
+  const action=(attr,label,icon='',only=false)=>`<button class="${only?'icon-button':'quiet compact'}" ${attr}
+    ${only?'title="'+label+'" aria-label="'+label+'"':''}>${icon?renderIcon(icon):''}${only?'':label}</button>`;
+  const identity=(c,extra='')=>`<span class="client-identity">${discreet()?'':avatar(c)}
+    <span><strong>${escape(discreet()?c.id:c.name)}</strong>
+    <small>${escape([discreet()?'':c.id,c.archived?'Archived':c.care.status||'Active',extra].filter(Boolean).join(' · '))}</small></span></span>`;
+  const pin=c=>action('data-pin="'+escape(c.id)+'" aria-pressed="'+!!c.care.pinned+'"',c.care.pinned?'Unpin client':'Pin client','pin',true);
+  function summary(r,desk){
+    const c=r.client, next=r.next?sessionDate(r.next):'Unscheduled';
+    const due=allSums(r,'due');
+    const label=desk?identity(c,next):identity(c)+`<span>${next}</span><span>${date(r.latest)}</span>
+      <span class="${!privateMode()&&due?'amount-due':'muted'}">${privateMode()?r.count:due?due+' due':r.totals.size?'Settled':'—'}</span>${renderIcon('right')}`;
+    return `<div class="directory-row">${pin(c)}<button class="client-summary" data-client="${escape(c.id)}"
+      ${desk?'aria-pressed="'+(c.id===selected)+'"':''}>${label}</button></div>`;
   }
-  function summary(r, cards) {
-    const c = r.client, active = c.id === selected;
-    const count = r.count + (r.count === 1 ? ' session' : ' sessions');
-    const content = cards
-      ? identity(c) + '<span>' + count + '</span>' + metrics(r) + balance(r)
-      : identity(c) + metric('Source',c.source) + metric(count,r.latest ? 'Latest · ' + date(r.latest) : '—') + balance(r) + renderIcon(active ? 'down' : 'right');
-    return `<button class="client-summary" data-client="${escape(c.id)}" ${cards?'aria-pressed':'aria-expanded'}="${active}">${content}</button>`;
+  const visitLabel=s=>discreet()?'Session':[s.title,s.title.toLowerCase().startsWith(s.session_type.toLowerCase())?'':s.session_type,s.mode].filter(Boolean).join(' · ');
+  function visit(s,brief=false){
+    const state=s.cancelled?'Removed':new Date(s.day+'T'+s.end)>new Date()?'Scheduled':
+      s.visit?.amended?.length?'Amended':s.visit?.finalized?'Finalized':s.note_preview?'Draft':'No note';
+    return `<div class="profile-line"><div><strong>${sessionDate(s)}</strong><small>${escape(visitLabel(s))} · ${state}</small>
+      ${!brief && !discreet() && s.summary?'<p>'+escape(s.summary)+'</p>':''}</div>
+      ${!brief&&!s.cancelled?action('data-edit="'+s.id+'"','Edit appointment','edit',true):''}
+      ${!s.cancelled||s.note_updated?action('data-note="'+s.id+'"','Open notes','notes'):''}</div>`;
   }
-  function sessionRow(s) {
-    const bill = s.bill;
-    const today = localDay();
-    const paid = bill && received(bill,today);
-    const hasFuturePayment = bill?.payments.some(p=>p.day>today);
-    const full = bill?.fee > 0 && paid === bill.fee;
-    const pending = new Date(s.day+'T'+s.end) > new Date();
-    const type = s.title.toLocaleLowerCase().startsWith(s.session_type.toLocaleLowerCase()) ? '' : s.session_type;
-    const label = [s.title,type,s.mode].filter(Boolean).map(escape).join(' · ');
-    let payment = '';
-    if (!privateMode()) {
-      const fee = bill?.fee == null ? 'Set fee' : bill.fee === 0 ? 'No charge' : money(bill.fee,bill.currency);
-      payment = `<div class="bill-actions"><button class="quiet compact" data-bill="${s.id}" title="Edit fee and payments">${fee}</button>
-        ${bill?.fee ? `<label><input type="checkbox" data-paid="${s.id}" aria-label="Paid for ${sessionDate(s)}"
-          ${full?'checked':''} ${hasFuturePayment?'disabled title="Edit the scheduled payment using the fee button"':''}>Paid</label>` : ''}</div>`;
-    }
-    return `<article class="visit">
-      <div class="visit-head"><strong>${sessionDate(s)}${s.cancelled?' · Removed':pending?' · Scheduled':''}</strong>${payment}</div>
-      <div class="muted">${label}</div>
-      ${s.summary ? `<p>${escape(s.summary)}</p>` : ''}
-      ${privateMode() || !bill ? '' : bill.payments.map((p,i)=>`<p class="payment-line">${money(p.amount,bill.currency)} ${p.refund?'refund':p.day>today?'scheduled':'received'} · ${displayDate(p.day)}${p.method?' · '+escape(p.method):''}
-        ${!p.refund&&p.day<=today?'<button class="quiet compact" data-receipt="'+s.id+'-'+i+'">Receipt PDF</button>':''}</p>`).join('')}
-      <div class="visit-actions">${s.cancelled?'':`<button class="quiet compact" data-edit="${s.id}">Edit appointment</button>`}
-        ${!s.cancelled || s.note_updated ? `<button class="quiet compact" data-note="${s.id}">Open notes ${renderIcon('right')}</button>`:''}</div>
-    </article>`;
+  function history(r){
+    const terms=sessionQuery.trim().toLowerCase().split(/\s+/);
+    const sessions=r.sessions.filter(s=>(!s.cancelled||s.note_updated||s.bill?.payments.length)&&
+      terms.every(word=>[sessionDate(s),s.day,visitLabel(s),discreet()?'':s.summary,discreet()?'':s.note_preview].join(' ').toLowerCase().includes(word))).reverse();
+    return [...Map.groupBy(sessions,s=>s.day.slice(0,7))].map(([month,list])=>{
+      const title=new Date(month+'-01T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+      return `<details class="visit-month" data-month="${month}" ${folded.has(month)&&!sessionQuery?'':'open'}>
+        <summary>${title} · ${list.length}</summary>${list.map(s=>visit(s)).join('')}</details>`;
+    }).join('')||'<p class="muted">No matching sessions</p>';
   }
-  function details(r, cards) {
-    const c = r.client;
-    const visits = r.sessions.filter(s=>!s.cancelled || s.note_updated || s.bill?.payments.length).reverse();
-    return `<div class="client-details">
-      <section><div class="client-heading">${cards ? identity(c) : '<h3>Client details</h3>'}
-        <button class="quiet compact" data-profile-edit>${renderIcon('edit')} Edit profile</button></div>
-        <p>${[c.pronouns,c.age && 'Age '+c.age].filter(Boolean).map(escape).join(' &nbsp; · &nbsp; ')}</p>
-        ${privateMode()?'':metric('Contact',c.contact)}
-        <div class="pro-actions"><strong class="consent-state">Consent · ${escape(c.care.consent)}</strong>
-        ${c.care.review?'Review '+escape(c.care.review):''}
-        <button class="quiet compact" data-timeline="${escape(c.id)}">Timeline</button></div>
-        ${privateMode()||!c.care.emergency?'':metric('Emergency contact',[c.care.emergency,c.care.relationship,c.care.phone,c.care.permission?'Permission recorded':'No permission recorded',c.care.instructions].filter(Boolean).join(' · '))}
-        ${metric('Concerns',c.concerns)}${metric('Client details',c.details)}
-        ${metrics(r)}${metric('Next session',r.next && sessionDate(r.next))}
-        <div class="visit-actions"><button class="quiet compact" data-plan>Treatment plan</button>
-        <button class="quiet compact" data-resources>${renderIcon('folder')} Resources</button>
-        <button class="quiet compact" data-templates>Templates</button>
-        <button class="quiet compact" data-schedule>${renderIcon('plus')} Appointment</button></div>
-      </section>
-      <section><div class="client-heading"><h3>Session history</h3>${cards ? balance(r) : ''}</div>
-        ${visits.map(sessionRow).join('') || '<p class="muted">No sessions to show.</p>'}</section>
-    </div>`;
+  function paymentRow(s){
+    const b=s.bill,today=localDay(),paid=b?received(b,today):0;
+    const upcoming=new Date(s.day+'T'+s.end)>new Date();
+    const state=b?.fee==null?'Fee not set':!b.fee?'No charge':paid===b.fee?'Paid':paid?'Partial':upcoming?'Scheduled':'Unpaid';
+    const status=[s.cancelled?'Removed':upcoming&&state!=='Scheduled'?'Scheduled':'',state,
+      b?.fee?money(b.fee,b.currency):'',paid>0&&paid<b.fee?money(b.fee-paid,b.currency)+' remaining':''].filter(Boolean);
+    const lines=b?.payments.map((p,i)=>`<div class="transaction">${money(p.amount,b.currency)} ${p.refund?'refund':p.day>today?'scheduled':'received'} · ${displayDate(p.day)} ${escape(p.method||'')}
+      ${!p.refund&&p.day<=today?action('data-receipt="'+s.id+'-'+i+'"','Receipt PDF','download',true):''}</div>`).join('');
+    return `<div class="profile-line"><div><strong>${sessionDate(s)}</strong>
+      <small>${status.join(' · ')}</small>
+      ${lines||''}</div>${action('data-bill="'+s.id+'"',b?.fee==null?'Set fee':paid<b.fee?'Record payment':paid?'Edit payment':'Edit fee','edit')}</div>`;
   }
-
-  function render(focusClient = false) {
+  function payments(r){
+    const totals=[...r.totals].map(([code,t])=>{
+      const fees=r.sessions.reduce((sum,s)=>sum+(!s.cancelled && s.bill?.currency===code && new Date(s.day+'T'+s.end)<=new Date()?s.bill.fee||0:0),0);
+      return '<div class="client-stats">'+metric('Completed fees',money(fees,code))+metric('Received',money(t.paid,code))+metric('Outstanding',money(t.due,code))+'</div>';
+    });
+    return totals.join('')+r.sessions.filter(s=>!s.cancelled||s.bill?.payments.length).reverse().map(paymentRow).join('')||'<p>No payments yet</p>';
+  }
+  function details(r,desk){
+    const c=r.client,care=c.care,hidden=privateMode(),due=allSums(r,'due');
+    const tabs=['Overview','Sessions',...(hidden?[]:['Payments']),'Files','Details'];
+    if(!tabs.includes(tab))tab='Overview';
+    const link=t=>action('data-tab="'+t+'"',t,'right');
+    const line=(label,text,buttons='')=>`<div class="profile-line"><div><strong>${label}</strong><small>${escape(text||'')}</small></div>${buttons}</div>`;
+    let body;
+    if(tab==='Overview'){
+      const next=r.next;
+      body=(next?`<div class="profile-line next-visit"><div><small>Next session</small><strong>${sessionDate(next)}</strong>
+        <small>${escape(visitLabel(next))}</small></div>${action('data-prepare="'+next.id+'"','Prepare','notes')}</div>`:
+        line('No upcoming session','',action('data-schedule','Schedule','plus')))+
+        '<h3>Recent activity</h3>'+(r.latest?visit(r.latest,true):line('No completed sessions',''))+
+        line('Treatment Plan',matchesClient(r,'review',new Date(),planEvery())?'Review due':c.plan_updated?'Updated '+displayDate(localDay(new Date(c.plan_updated))):'No plan yet',action('data-plan','Open plan','pin'))+
+        (!hidden && due?line('Outstanding balance',due,link('Payments')):'')+
+        line('Consent',care.consent,link('Details'));
+    }else if(tab==='Sessions'){
+      body=`<input type="search" id="visit-search" aria-label="Search sessions" placeholder="Search sessions" value="${escape(sessionQuery)}"><div id="visit-list">${history(r)}</div>`;
+    }else if(tab==='Payments')body=payments(r);
+    else if(tab==='Files')body=line('Resources','Client files and shared resources',action('data-resources','Browse','folder'))+
+      line('Templates','Client documents',action('data-templates','Browse','rows'));
+    else body=`<div class="profile-fields">${metric('Client ID',c.id)}${metric('Completed sessions',String(r.count))}
+      ${metric('First session',date(r.first))}${metric('Latest session',date(r.latest))}
+      ${metric('Consent',care.consent)}${metric('Consent review',care.review)}
+      ${hidden?'':metric('Contact',c.contact)+metric('Emergency contact',[care.emergency,care.relationship,care.phone,care.emergency&&(care.permission?'Permission recorded':'No permission recorded'),care.instructions].filter(Boolean).join(' · '))}
+      ${discreet()?'':metric('Concerns',c.concerns)+metric('Source',c.source)+metric('Client details',c.details)}</div>
+      ${action('data-profile-edit','Edit profile','edit')}`;
+    return `<section class="client-page">
+      ${desk?'':action('data-back','Directory','left')}
+      <div class="profile-title">${identity(c,discreet()?'':[c.pronouns,c.age].filter(Boolean).join(' · '))}
+        ${pin(c)}${action('data-schedule','Schedule','plus')}
+        ${action('data-options aria-expanded="false"','More actions','more',true)}</div>
+      <div class="profile-options" hidden>${action('data-profile-edit','Edit profile','edit')}${action('data-timeline="'+escape(c.id)+'"','Timeline','clock')}</div>
+      <div class="client-tabs">${tabs.map(t=>action('data-tab="'+t+'" aria-pressed="'+(tab===t)+'"',t)).join('')}</div>
+      <div class="profile-content">${body}</div></section>`;
+  }
+  function remember(){
+    const list=results.querySelector('.directory-list'),page=results.querySelector('.client-page');
+    if(list)directoryScroll=list.scrollTop;
+    if(page)detailScroll=page.scrollTop;
+    const side=results.querySelector('.desk-list');
+    if(side)listScroll=side.scrollTop;
+  }
+  function render(focusClient=false,resetPage=false){
+    remember();
+    if(resetPage)detailScroll=0;
     clearTimeout(timer);
-    const data = getData();
-    const cards = layout() === 'cards';
-    const hidden = privateMode();
-    for (const button of document.querySelectorAll('[data-layout]')) {
-      button.setAttribute('aria-pressed',String(button.dataset.layout === layout()));
-    }
-    if (hidden && filter.value === 'due') filter.value = '';
-    if (hidden && sort.value === 'balance') sort.value = 'updated';
-    filter.querySelector('[value=due]').hidden = sort.querySelector('[value=balance]').hidden = hidden;
-    const terms = search.value.toLocaleLowerCase().trim().split(/\s+/);
-    const records = clientRecords(data).filter(r => {
-      const c = r.client;
-      if (filter.value && filter.value!=='due' && filter.value!==(c.archived?'Archived':c.care.status||'Active') ||
-          filter.value === 'due' && !allSums(r,'due')) return false;
-      if (!terms[0]) return true;
-      const text = [c.name,c.id,c.source,hidden?'':c.contact,...r.sessions.map(s=>
-        [s.day,sessionDate(s),s.title,s.summary,s.session_type,s.mode].join(' '))].join(' ').toLocaleLowerCase();
+    const data=getData(),desk=layout()==='desk',hidden=privateMode(),now=new Date();
+    for(const button of document.querySelectorAll('[data-layout]'))
+      button.setAttribute('aria-pressed',String(button.dataset.layout===layout()));
+    $('#client-discreet').setAttribute('aria-pressed',String(discreet()));
+    search.placeholder=discreet()?'Search by ID or date':hidden?'Search by name, ID or session':'Search by name, ID, contact or session';
+    if(hidden && filter.value==='due')filter.value='';
+    if(hidden && sort.value==='balance')sort.value='updated';
+    filter.querySelector('[value=due]').hidden=sort.querySelector('[value=balance]').hidden=hidden;
+    const terms=search.value.trim().toLowerCase().split(/\s+/);
+    const records=clientRecords(data,now).filter(r=>{
+      if(!matchesClient(r,filter.value,now,planEvery()))return false;
+      if(!terms[0])return true;
+      const c=r.client;
+      const text=[discreet()?'':c.name,c.id,discreet()?'':c.source,hidden?'':c.contact,...r.sessions.map(s=>
+        [s.day,sessionDate(s),visitLabel(s),discreet()?'':s.summary].join(' '))].join(' ').toLowerCase();
       return terms.every(t=>text.includes(t));
     });
-    const outstanding = r => r.totals.get(preferences().currency)?.due ?? 0;
-    const latest = r => r.latest ? r.latest.day+r.latest.end : '';
-    const order = {
-      az: (a,b)=>a.client.name.localeCompare(b.client.name),
-      za: (a,b)=>b.client.name.localeCompare(a.client.name),
-      count: (a,b)=>b.count-a.count,
-      latest: (a,b)=>latest(b).localeCompare(latest(a)),
-      updated: (a,b)=>b.updated.localeCompare(a.updated),
-      balance: (a,b)=>outstanding(b)-outstanding(a)
+    const outstanding=r=>r.totals.get(preferences().currency)?.due??0;
+    const latest=r=>r.latest?r.latest.day+r.latest.end:'';
+    const name=r=>discreet()?r.client.id:r.client.name;
+    const order={
+      next:(a,b)=>(a.next?a.next.day+a.next.start:'z').localeCompare(b.next?b.next.day+b.next.start:'z'),
+      az:(a,b)=>name(a).localeCompare(name(b)),za:(a,b)=>name(b).localeCompare(name(a)),
+      count:(a,b)=>b.count-a.count,latest:(a,b)=>latest(b).localeCompare(latest(a)),
+      updated:(a,b)=>b.updated.localeCompare(a.updated),balance:(a,b)=>outstanding(b)-outstanding(a)
     };
-    sort.querySelector('[value=balance]').textContent = 'Highest balance ('+preferences().currency+')';
-    records.sort(order[sort.value]);
-    const count = records.length;
-    $('#client-count').textContent = (count===data.patients.length ? count : count+' of '+data.patients.length) +
+    sort.querySelector('[value=balance]').textContent='Highest balance ('+preferences().currency+')';
+    records.sort((a,b)=>Number(!!b.client.care.pinned)-Number(!!a.client.care.pinned)||order[sort.value](a,b));
+    const count=records.length;
+    $('#client-count').textContent=(count===data.patients.length?count:count+' of '+data.patients.length)+
       (data.patients.length===1?' client':' clients');
-    const active = records.find(r=>r.client.id===selected) ?? (cards ? records[0] : null);
-    selected = active?.client.id;
-    results.classList.toggle('card-layout',cards && !!count);
-    if (!count) {
-      results.innerHTML = data.patients.length ? empty('search','No matching clients','Try another search or filter.') :
+    const active=records.find(r=>r.client.id===selected)??(desk?records[0]:null);
+    if(selected!==active?.client.id){
+      choose(active?.client.id);
+      resetPage=true;
+    }
+    results.classList.toggle('client-desk',desk&&!!count);
+    if(!count){
+      results.innerHTML=data.patients.length?empty('search','No matching clients','Try another search or filter.'):
         empty('clients','No clients yet','Create a profile or schedule an appointment in Calendar.')+'<button class="quiet empty-action" data-empty="client">New client</button>';
-    } else if (cards) {
-      const scroll = results.querySelector('.client-cards')?.scrollTop || 0;
-      results.innerHTML = '<div class="client-cards">'+records.map(r=>summary(r,true)).join('')+'</div>'+details(active,true);
-      results.firstElementChild.scrollTop=scroll;
-    } else {
-      results.innerHTML = records.map(r=>'<article class="client-record">'+summary(r,false)+
-        (active===r ? details(r,false) : '')+'</article>').join('');
+    }else if(desk){
+      results.innerHTML='<div class="desk-list">'+records.map(r=>summary(r,true)).join('')+'</div>'+details(active,true);
+      results.firstElementChild.scrollTop=listScroll;
+    }else if(active)results.innerHTML=details(active,false);
+    else{
+      results.innerHTML=`<div class="directory-list"><div class="directory-head"><span>Client</span><span>Next session</span>
+        <span>Last session</span><span>${hidden?'Sessions':'Balance'}</span></div>${records.map(r=>summary(r,false)).join('')}</div>`;
+      results.firstElementChild.scrollTop=directoryScroll;
     }
-    if (focusClient) {
-      const button = results.querySelector('.client-summary:is([aria-expanded=true],[aria-pressed=true])');
-      button?.focus({preventScroll:true});
-      button?.scrollIntoView({block:'nearest'});
+    const page=results.querySelector('.client-page');
+    if(page)page.scrollTop=detailScroll;
+    const input=$('#visit-search');
+    if(input)input.oninput=()=>{
+      sessionQuery=input.value;
+      $('#visit-list').innerHTML=history(active);
+    };
+    if(focusClient){
+      const target=results.querySelector('.client-summary[aria-pressed=true], [data-back]');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest'});
     }
-    const now = Date.now();
-    const nearest = data.appointments.reduce((min,s)=>{
-      const end = Date.parse(s.day+'T'+s.end);
-      return !s.cancelled && end>now ? Math.min(end,min) : min;
-    }, new Date().setHours(24,0,0,0));
-    if (Number.isFinite(nearest)) timer = setTimeout(()=>render(), Math.min(2147483647,nearest-now+100));
+    const nearest=data.appointments.reduce((min,s)=>{
+      const end=Date.parse(s.day+'T'+s.end);
+      return !s.cancelled && end>now?Math.min(end,min):min;
+    },new Date().setHours(24,0,0,0));
+    timer=setTimeout(()=>render(),Math.max(100,nearest-Date.now()+100));
   }
-  function show(id) {
-    if (id) {
-      filter.value = search.value = '';
-      selected = id;
+  function choose(id){
+    selected=id;
+    tab='Overview';
+    sessionQuery='';
+    folded.clear();
+    detailScroll=0;
+  }
+  function show(id){
+    if(id){
+      filter.value=search.value='';
+      if(selected!==id)choose(id);
     }
-    render(Boolean(id));
+    render(Boolean(id),!!id);
   }
   function addPayment(p) {
     const row = document.createElement('div');
@@ -259,7 +321,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
       render();
       const button = locate();
       if (button && offset !== undefined) {
-        const panel = results.querySelector('.card-layout > .client-details') ?? results;
+        const panel = results.querySelector('.client-page') ?? results;
         panel.scrollTop += button.getBoundingClientRect().top - offset;
       }
     }
@@ -272,49 +334,100 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
       $('#billing-dialog').close();
     });
   };
-  results.onchange = async event=>{
-    const box = event.target.closest('[data-paid]');
-    if (!box || privateMode()) return;
-    if (saving) { box.checked = !box.checked; return; }
-    results.inert = true;
-    try {
-      const s = getData().appointments.find(s=>s.id===Number(box.dataset.paid));
-      const bill = structuredClone(s.bill);
-      if (box.checked) bill.payments.push({amount:bill.fee-received(bill),day:localDay(),method:''});
-      else bill.payments.pop();
-      saving = saveBill(s,bill);
-      await saving;
-    } catch(error) {
-      box.checked = !box.checked;
-      notify(error.message);
-    } finally { saving = undefined; results.inert = false; }
+  results.addEventListener('toggle',event=>{
+    const key=event.target.dataset.month;
+    if(!key||sessionQuery)return;
+    if(event.target.open)folded.delete(key);else folded.add(key);
+  },true);
+  const listButtons=()=>Array.from(results.querySelectorAll('[data-client]'));
+  results.onkeydown=event=>{
+    const current=event.target.closest('[data-client]');
+    if(!current||!['ArrowUp','ArrowDown'].includes(event.key))return;
+    event.preventDefault();
+    const buttons=listButtons(),target=buttons[buttons.indexOf(current)+(event.key==='ArrowDown'?1:-1)];
+    if(layout()==='desk')target?.click();else target?.focus();
   };
-  results.onclick = event=>{
-    const b = event.target.closest('button');
-    if (!b) return;
-    if (b.dataset.client) {
-      const id = b.dataset.client;
-      selected = selected===id && layout()==='profiles' ? undefined : id;
-      render();
-      Array.from(results.querySelectorAll('[data-client]')).find(el=>el.dataset.client===id)?.focus({preventScroll:true});
+  results.onclick=async event=>{
+    const b=event.target.closest('button');
+    if(!b)return;
+    if(b.dataset.pin){
+      if(saving)return;
+      const client=getData().patients.find(c=>c.id===b.dataset.pin);
+      try{
+        saving=api('clients/pin','PUT',{clientId:client.id,pinned:!client.care.pinned});
+        client.care.pinned=(await saving).pinned;
+        render();
+        const pinned=Array.from(results.querySelectorAll('[data-pin]')).find(el=>el.dataset.pin===client.id);
+        pinned?.focus();
+      }catch(error){notify(error.message);}finally{saving=undefined;}
+      return;
     }
-    if (b.hasAttribute('data-profile-edit')) edit(null,selected,true);
-    if (b.hasAttribute('data-schedule')) edit(null,selected);
-    if (b.hasAttribute('data-plan')) navigate('notes',undefined,selected);
-    if (b.hasAttribute('data-resources')) practice.openResources(selected);
-    if (b.hasAttribute('data-templates')) practice.openTemplates(selected);
-    if (b.dataset.bill && !privateMode()) openBill(getData().appointments.find(s=>s.id===Number(b.dataset.bill)));
+    if(b.hasAttribute('data-back')){
+      const id=selected;
+      choose();
+      render();
+      listButtons().find(el=>el.dataset.client===id)?.focus({preventScroll:true});
+      return;
+    }
+    if(b.dataset.client){
+      choose(b.dataset.client);
+      render(true,true);
+      return;
+    }
+    if(b.dataset.tab){
+      tab=b.dataset.tab;
+      render(false,true);
+      results.querySelector('.client-tabs [aria-pressed=true]')?.focus();
+      return;
+    }
+    if(b.hasAttribute('data-options')){
+      const options=results.querySelector('.profile-options');
+      options.hidden=!options.hidden;
+      b.setAttribute('aria-expanded',String(!options.hidden));
+    }
+    if(b.dataset.prepare)prepare(Number(b.dataset.prepare));
+    if(b.hasAttribute('data-profile-edit'))edit(null,selected,true);
+    if(b.hasAttribute('data-schedule'))edit(null,selected);
+    if(b.hasAttribute('data-plan'))navigate('notes',undefined,selected);
+    if(b.hasAttribute('data-resources'))practice.openResources(selected);
+    if(b.hasAttribute('data-templates'))practice.openTemplates(selected);
+    if(b.dataset.bill)reviewBill(Number(b.dataset.bill));
   };
-  for (const button of document.querySelectorAll('[data-layout]')) {
-    button.onclick = async ()=>{
-      try { await saveOptions({ layout:button.dataset.layout }); render(true); }
-      catch(error) { notify(error.message); }
+  for(const button of document.querySelectorAll('[data-layout]')){
+    button.onclick=async()=>{
+      if(button.dataset.layout===layout())return;
+      try{
+        await saveOptions({layout:button.dataset.layout});
+        if(layout()==='directory')choose();
+        render(true,true);
+      }catch(error){notify(error.message);}
     };
   }
-  search.oninput = filter.onchange = sort.onchange = ()=>{ render(); results.scrollTop=0; };
-  function reviewBill(id) {
+  $('#client-discreet').onclick=async()=>{
+    try{
+      await saveOptions({discreet:discreet()?'off':'on'});
+      search.value=sessionQuery='';
+      render();
+    }catch(error){notify(error.message);}
+  };
+  search.oninput=filter.onchange=()=>{
+    choose();
+    render(false,true);
+    const list=results.querySelector('.directory-list,.desk-list');
+    if(list)list.scrollTop=0;
+  };
+  sort.onchange=()=>{if(layout()==='directory')choose();render();};
+  function reviewBill(id){
     const session=getData().appointments.find(s=>s.id===id);
-    if (session && !privateMode()) openBill(session);
+    if(!session)return;
+    if(privateMode()){notify('Turn off privacy and Discreet mode to view payments.');return;}
+    if(selected!==session.patient_id)show(session.patient_id);
+    if(tab!=='Payments'){tab='Payments';render(false,true);}
+    openBill(session);
   }
-  return { show, reviewBill, flush: () => saving?.catch(()=>{}), hide() { clearTimeout(timer); results.replaceChildren(); } };
+  return {show,reviewBill,flush:()=>saving?.catch(()=>{}),hide(){
+    clearTimeout(timer);
+    remember();
+    results.replaceChildren();
+  }};
 }

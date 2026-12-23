@@ -154,9 +154,9 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     const id=event.target.closest('[data-open-note]')?.dataset.openNote;
     if (id) {modal.close();navigate('notes',Number(id));}
   };
-  async function history(search) {
+  async function history(search,appointment) {
     if (!await flushNote()) return;
-    const {s,plan}=current(),id=plan||s.patient_id;
+    const {s,plan}=appointment?{s:appointment}:current(),id=plan||s.patient_id;
     const info=await api('preparation','POST',{clientId:id});
     const notes=info.notes.map(row=>{
       const a=getData().appointments.find(item=>item.id===row.appointment_id);
@@ -270,5 +270,6 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     form.elements.year.oninput=form.elements.basis.onchange=draw;
     draw();
   };
-  return {render,focus,running,completed,template:i=>templates(false,i),start:safe(async id=>{await navigate('notes',id);if (current().s?.id===id&&!running()) await toggle();})};
+  return {render,focus,running,completed,prepare:safe(s=>history(false,s)),
+    template:i=>templates(false,i),start:safe(async id=>{await navigate('notes',id);if (current().s?.id===id&&!running()) await toggle();})};
 }

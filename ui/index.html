@@ -220,16 +220,23 @@
         <div><h1>Clients</h1><p class="muted" id="client-count" aria-live="polite"></p></div>
         <div class="client-actions">
           <div class="layout-choice" role="group" aria-label="Client layout">
-            <button data-layout="profiles" aria-pressed="true"><span data-icon="rows"></span>Profiles</button>
-            <button data-layout="cards" aria-pressed="false"><span data-icon="cards"></span>Cards</button>
+            <button data-layout="directory" aria-pressed="true"><span data-icon="rows"></span>Directory</button>
+            <button data-layout="desk" aria-pressed="false"><span data-icon="columns"></span>Client desk</button>
           </div>
+          <button id="client-discreet" class="quiet compact" aria-pressed="false" title="Show IDs instead of names and photos in Clients"><span data-icon="hidden"></span>Discreet</button>
           <button id="new-client" class="primary"><span data-icon="plus"></span>New client</button>
         </div>
       </header>
       <div class="client-tools">
         <label class="search"><span data-icon="search"></span><input id="client-search" type="search" autocomplete="off" aria-label="Search clients and sessions" placeholder="Search by name, ID, contact or session"></label>
-        <select id="client-filter" aria-label="Filter clients"><option value="">All clients</option><option>Prospective</option><option>Active</option><option>On hold</option><option>Completed</option><option>Archived</option><option value="due">Balance due</option></select>
-        <select id="client-sort" aria-label="Sort clients"><option value="updated">Last updated</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="latest">Latest session</option><option value="count">Most sessions</option><option value="balance">Highest balance</option></select>
+        <select id="client-filter" aria-label="Filter clients"><option value="">All clients</option>
+          <optgroup label="Follow-ups"><option value="today">Today’s clients</option><option value="upcoming">Upcoming sessions</option>
+            <option value="missing">Missing notes</option><option value="due">Balance due</option>
+            <option value="unscheduled">No upcoming session</option><option value="review">Plan review due</option>
+            <option value="pinned">Pinned</option></optgroup>
+          <optgroup label="Status"><option>Prospective</option><option>Active</option><option>On hold</option><option>Completed</option><option>Archived</option></optgroup>
+        </select>
+        <select id="client-sort" aria-label="Sort clients"><option value="updated">Last updated</option><option value="next">Next session</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="latest">Latest session</option><option value="count">Most sessions</option><option value="balance">Highest balance</option></select>
       </div>
       <div id="client-results"></div>
     </main>

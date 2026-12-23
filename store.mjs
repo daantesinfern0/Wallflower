@@ -128,16 +128,20 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     return row ? vault.open('default', row.value) : { currency: 'INR', fee: null };
   }
   function clientSettings() {
-    const rows = db.prepare("SELECT key, value FROM preferences WHERE key IN ('layout','paymentLayout','privacy')").all();
+    const rows = db.prepare("SELECT key, value FROM preferences WHERE key IN ('layout','paymentLayout','privacy','discreet')").all();
     return { ...Object.fromEntries(rows.map(row => [row.key, row.value])), ...defaults() };
   }
-  function saveSettings({ currency, fee, privacy, layout, paymentLayout }) {
+  function saveSettings({ currency, fee, privacy, layout, paymentLayout, discreet }) {
+    if(discreet!==undefined){
+      if(!['on','off'].includes(discreet))throw new Error('Invalid display preference.');
+      putPreference.run('discreet',discreet);
+    }
     if (paymentLayout !== undefined) {
       if (!['overview','calendar'].includes(paymentLayout)) throw new Error('Invalid payment layout.');
       putPreference.run('paymentLayout',paymentLayout);
     }
     if (layout !== undefined) {
-      if (!['profiles','cards'].includes(layout)) throw new Error('Invalid layout.');
+      if (!['profiles','cards','directory','desk'].includes(layout)) throw new Error('Invalid layout.');
       putPreference.run('layout',layout);
     }
     if (privacy !== undefined) {

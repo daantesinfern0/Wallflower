@@ -280,6 +280,12 @@ const server = createServer(async (request, response) => {
     });
     if (method==='PUT' && path==='api/schedule') return await protectedBody(body=>send(200,store.pro.configure(body)));
     if (method==='POST' && path==='api/session') return await protectedBody(body=>send(200,store.pro.record(store,body)));
+    if (method==='PUT' && path==='api/clients/pin') return await protectedBody(body=>{
+      const {id}=clientFor(body);
+      if(typeof body.pinned!=='boolean')throw new Error('Invalid pin setting.');
+      store.library.care(id,{...store.library.care(id),pinned:body.pinned});
+      send(200,{pinned:body.pinned});
+    });
     if (method==='POST' && path==='api/preparation') return await protectedBody(body=>{
       const id=clientFor(body).id;
       const links=new Set(store.library.care(id).links);
