@@ -134,7 +134,8 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     getData().timer=active?null:s.id;
     render();
     if (active) {
-      dialog('Session ended',`<p>${s.note_updated?'Note saved':'No note recorded yet'}. Review follow-ups or record a payment.</p><div class="pro-actions">
+      dialog('Session ended',`<p>${s.note_updated?'Note saved':'No note recorded yet'}. Review follow-ups or record a payment.</p>
+        <p id="session-reminder-summary" class="muted" role="status" hidden></p><div class="pro-actions">
         <button type="button" class="quiet" id="follow">Add follow-up</button>
         <button type="button" class="quiet sensitive" id="review-payment">Review payment</button></div>`);
       $('#review-payment').onclick=async()=>{modal.close();await navigate('clients',s.patient_id);clients.reviewBill(s.id);};
@@ -143,7 +144,7 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
         await api('tasks/'+task.id+'/deadline','PUT',{client:s.patient_id,repeat:'',priority:'',deadline:null});
         await reloadData();notify('Follow-up added to daily tasks.');
       });
-    } else notify('Session started. Reminders are muted.');
+    } else notify('Session started.');
   }
   $('#session-toggle').onclick=safe(toggle);
   function noteLink(s) {return `<button type="button" class="quiet" data-open-note="${s.id}">${e(s.day+' · '+s.title+' · '+status(s))}</button>`;}

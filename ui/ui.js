@@ -107,17 +107,18 @@ async function openReminder(item) {
     await navigate('settings');
     if (view!=='settings') return;
     studio.show(item.kind==='settings'?'Notifications':'Backup & recovery');
-    if (item.kind==='backup') $('[data-transfer="backup"]').click();
-    else if (item.kind==='backupFailure') $('#backup-health').scrollIntoView({block:'center'});
+    if (item.kind!=='settings') $('#backup-health').scrollIntoView({block:'center'});
     else $('#reminder-settings').scrollIntoView({block:'start'});
   } else if (item.task) {
     await navigate('tasks');
     if (view==='tasks') await taskPanels.find(p=>p.period===item.period).reveal(item);
   } else if (!s || s.cancelled) {
     notifications.changed();
-  } else if (item.kind==='overlap') {
+  } else if (item.startSession) return pro.start(s.id);
+  else if (item.kind==='overlap'||item.kind==='session') {
     await navigate('calendar');
     if (view==='calendar') { studio.change('agenda','on'); $('#search').value=''; selectDay(s.day); }
+    if (view==='calendar' && item.kind==='session') revealAppointment(s.id);
   } else if (['partial','unpaid','fee'].includes(item.kind)) {
     if (data.clientSettings.privacy==='on') return;
     await navigate('clients',s.patient_id);

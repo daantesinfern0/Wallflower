@@ -38,7 +38,7 @@ const snoozeFor = (item,now) => item.kind==='session'
   ? Math.max(0,Math.min(10,Math.ceil((item.stamp-now)/minutes)-1)) : 10;
 const dayNumber = day => Date.parse(day+'T00:00Z')/86400000;
 const identifier = fields => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
-export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},options,now) {
+export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure,running},options,now) {
   const today = localDay(now), clock = now.toTimeString().slice(0,5);
   const {quietFrom:from,quietTo:to} = options;
   const quiet = options.quiet && (from<to ? clock>=from && clock<to : clock>=from || clock<to);
@@ -53,9 +53,10 @@ export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},o
     const session = { appointment:s.id };
     if (s.cancelled) continue;
     if (end>now) {
+      if (s.ended) continue;
       if (start<=now) inSession=true;
       const due = start-now<=options.lead*minutes;
-      if (options.sessions && start>now && (s.day===today || due)) add('session',identity,start,session,due);
+      if (options.sessions && s.id!==running && start>now && (s.day===today || due)) add('session',identity,start,session,due);
       if (options.overlaps) {
         if (longest && longest.end>start) {
           add('overlap',[...identity,...longest.identity],start,{...session,other:longest.id});
@@ -95,8 +96,9 @@ export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},o
     } else if (options.tasks) {
       const weekly=t.period==='weekly';
       const current = dayNumber(today)-(weekly?weekday:0);
-      if (dayNumber(t.day)>current || (weekly && weekday!==6) || clock<options.taskTime) continue;
-      add('task',[t.id,t.period,today],Date.parse(today+'T'+options.taskTime),extra);
+      if (dayNumber(t.day)>current) continue;
+      if (!t.deferred && ((weekly && weekday!==6) || clock<options.taskTime)) continue;
+      add('task',[t.id,t.period,today],t.deferred || Date.parse(today+'T'+options.taskTime),extra);
     }
   }
   if (options.backups && backupFailure) {
@@ -110,7 +112,7 @@ export function buildReminders({visits,tasks,lastBackup,hasData,backupFailure},o
   return {items, muted:quiet?'Quiet hours':inSession && options.duringSessions?'Session in progress':''};
 }
 
-export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
+export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null,history=()=>({})) {
   db.exec(`CREATE TABLE IF NOT EXISTS reminder_states (
     key TEXT PRIMARY KEY, status TEXT NOT NULL, until INTEGER NOT NULL, delivered INTEGER NOT NULL
   )`);
@@ -143,7 +145,8 @@ export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
   const options=()=>reminderOptions(JSON.parse(preference.get('reminders')?.value ?? '{}'));
   const backupDate=()=>preference.get('lastBackup')?.value ?? '';
   const changes=db.prepare('SELECT total_changes() AS revision');
-  let cache;
+  let cache, recent;
+  const deferredKey=t=>identifier(['deferred',t.id,t.period]);
   function get(now=new Date()) {
     const revision=changes.get().revision, minute=Math.floor(+now/minutes);
     if (cache?.revision===revision && cache.minute===minute && cache.expiry>now) return cache.result;
@@ -154,11 +157,32 @@ export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
     const byId=new Map(!settings.partial && !settings.unpaid && !settings.fees && ![...states.values()].some(retained) ? [] :
       bills().map(b=>[b.appointment_id,b]));
     const sessions=visits.all().map(s=>({...s,bill:byId.get(s.id)}));
-    const input={visits:sessions,tasks:tasks.all(),lastBackup:backupDate(),hasData:hasData.get().present,backupFailure:backupFailure()};
+    const running=timer();
+    // A session ended manually can still be inside its scheduled reminder window.
+    const visitsByClient=new Map();
+    for(const s of sessions){
+      if(Date.parse(s.day+'T'+s.end)<=now ||
+         (s.day!==localDay(now) && Date.parse(s.day+'T'+s.start)-now>60*minutes))continue;
+      if(!visitsByClient.has(s.patient_id))visitsByClient.set(s.patient_id,history(s.patient_id));
+      s.ended=visitsByClient.get(s.patient_id)[s.id]?.ended;
+    }
+    const input={visits:sessions,tasks:tasks.all(),running,lastBackup:backupDate(),hasData:hasData.get().present,backupFailure:backupFailure()};
+    // An unfinished task normally gets a fresh reminder each day. Keep a
+    // cross-day snooze through its return day, even before the usual hour.
+    const deferred=new Map();
+    for(const task of input.tasks){
+      const key=deferredKey(task),state=states.get(key);
+      if(!state || (task.deadline && settings.deadlines) || localDay(new Date(state.until))<localDay(now))continue;
+      task.deferred=state.until;
+      deferred.set(task.id,state.until);
+      states.delete(key);
+    }
     const {items,muted}=buildReminders(input,settings,now);
     let expiry=Infinity;
     for (const item of items) {
-      const state=states.get(item.key);
+      let state=states.get(item.key);
+      const until=item.kind==='task' && deferred.get(item.task);
+      if(until>now)state={status:'snoozed',until,delivered:0};
       item.snooze=snoozeFor(item,now);
       if (state && !(state.status==='snoozed' && state.until<=now)) {
         states.delete(item.key);
@@ -176,11 +200,21 @@ export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
     }
     batch([...states.keys()],key=>remove.run(key));
     const visible=items.filter(i=>i.status!=='cleared' && !(privateMode && ['unpaid','partial','fee'].includes(i.kind)));
-    const result={items:visible,muted:timer()?'Session in progress':muted,settings,privateMode};
+    const result={items:visible,muted:running && settings.duringSessions?'Session in progress':muted,settings,privateMode};
     cache={revision:changes.get().revision,minute,expiry,result};
     return result;
   }
-  function act({action,key},now=new Date()) {
+  function act({action,key,until},now=new Date()) {
+    if(action==='reverse'){
+      if(!recent || +now>recent.expires)throw new Error('The undo period has ended.');
+      const visible=new Map(get(now).items.map(i=>[i.key,i]));
+      batch(recent.rows,row=>{
+        if(visible.get(row.key)?.status===recent.status)save.run(row.key,row.status,0,1);
+      });
+      recent=null;
+      return get(now);
+    }
+    recent=null;
     if (action==='clearDismissed') {
       clearDismissed.run(null);
       return get(now);
@@ -194,14 +228,25 @@ export function reminderStore(db,bills,backupFailure=()=>null,timer=()=>null) {
         case 'dismiss': save.run(item.key,'dismissed',+now+dismissalLifetime,1); break;
         case 'snooze': {
           const length=snoozeFor(item,now);
-          if (!length || !item.due) throw new Error('This reminder cannot be snoozed now.');
-          save.run(item.key,'snoozed',+now+length*minutes,0);
+          const target=until===undefined?+now+length*minutes:until;
+          if (!item.due || !Number.isSafeInteger(target) || target<=+now ||
+              !Number.isFinite(+new Date(target)) || (item.kind==='session' && target>=item.stamp))
+            throw new Error('Choose a future time before the session starts or the reminder expires.');
+          if(item.kind==='task')save.run(deferredKey({id:item.task,period:item.period}),'snoozed',target,0);
+          save.run(item.key,'snoozed',target,0);
           break;
         }
-        case 'undo': case 'unread': save.run(item.key,'',0,1); break;
+        case 'undo': case 'unread':
+          if(item.kind==='task' && item.status==='snoozed')
+            save.run(deferredKey({id:item.task,period:item.period}),'snoozed',+now,0);
+          save.run(item.key,'',0,1); break;
         default: throw new Error('Unknown reminder action.');
       }
     });
+    if(action==='dismiss'||action==='readAll'){
+      recent={expires:+now+5000,status:action==='dismiss'?'dismissed':'read',
+        rows:targets.map(i=>({key:i.key,status:i.status||''}))};
+    }
     return get(now);
   }
   function backedUp(day=localDay()) {

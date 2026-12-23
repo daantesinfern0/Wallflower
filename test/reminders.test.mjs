@@ -165,6 +165,57 @@ test('plan reviews count only completed sessions since the last edit and missing
   assert.deepEqual(kinds(feed(sessions,at('09:00'),{planEvery:2})),[]);
 });
 
+test('custom snoozes stay inside the session window and manual timers respect Do Not Disturb',t=>{
+  const db=workspace(t), r=db.reminders, now=at('09:45');
+  const id=db.saveAppointment({patient:client,day:today,title:'Example',start:'10:00',end:'10:50',summary:''});
+  const {key}=r.get(now).items[0];
+  for(const until of [+now,+at('10:00'),+at('10:15'),'invalid']){
+    assert.throws(()=>r.act({action:'snooze',key,until},now));
+  }
+  const until=+at('09:56');
+  assert.equal(r.act({action:'snooze',key,until},now).items[0].until,until);
+  assert.equal(r.get(new Date(until)).items[0].status,undefined);
+  db.pro.record(db,{id,action:'start'});
+  assert.equal(r.get(now).muted,'Session in progress');
+  assert.ok(!kinds(r.get(now)).includes('session'));
+  r.configure({duringSessions:false});
+  assert.equal(r.get(now).muted,'');
+  db.pro.record(db,{id,action:'end'});
+  r.configure({duringSessions:true});
+  assert.ok(!kinds(r.get(now)).includes('session'));
+  assert.equal(r.get(at('10:10')).muted,'');
+});
+
+test('tomorrow morning survives midnight, carry-forward and restore without a second reminder',t=>{
+  const db=workspace(t),r=db.reminders,now=at('18:00');
+  db.addTask('daily',today,'Prepare worksheets');
+  const task=date=>r.get(date).items.filter(i=>i.kind==='task');
+  const until=+new Date('2026-01-06T09:00');
+  r.act({action:'snooze',key:task(now)[0].key,until},now);
+  r.restore(r.backup());
+  db.carryForwardTasks(new Date(until-60000));
+  assert.equal(task(new Date(until-60000))[0].status,'snoozed');
+  assert.equal(task(new Date(until))[0].status,undefined);
+  r.act({action:'read',key:task(new Date(until))[0].key},new Date(until));
+  assert.deepEqual(task(new Date('2026-01-06T18:00')).map(i=>i.status),['read']);
+  assert.equal(task(new Date('2026-01-07T09:00')).length,0);
+});
+
+test('temporary undo preserves prior read states, expires and avoids duplicate desktop delivery',t=>{
+  const db=workspace(t),r=db.reminders,now=at('18:00');
+  db.addTask('daily',today,'Example');
+  const {key}=r.get(now).items.find(i=>i.kind==='task');
+  r.act({action:'read',key},now);
+  r.act({action:'dismiss',key},now);
+  assert.equal(r.act({action:'reverse'},now).items.find(i=>i.key===key).status,'read');
+  r.act({action:'readAll'},now);
+  const restored=r.act({action:'reverse'},now).items;
+  assert.equal(restored.find(i=>i.key===key).status,'read');
+  assert.ok(restored.some(i=>!i.status && i.delivered));
+  r.act({action:'dismiss',key},now);
+  assert.throws(()=>r.act({action:'reverse'},new Date(+now+5001)),/undo period/);
+});
+
 test('unread, snooze, dismissal and rescheduling follow the original appointments', t=>{
   const db=workspace(t);
   const id=db.saveAppointment({patient:client,day:today,title:'Example',start:'10:00',end:'10:50',summary:''});

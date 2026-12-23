@@ -151,7 +151,8 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       ({ appointment_id, ...vault.open(appointment_id, sealed) }));
   }
   const appearance = db.prepare("SELECT key, value FROM preferences WHERE key IN ('theme', 'accent', 'calendarTasks', 'font', 'workspace')");
-  const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure,()=>safety.get('timer'));
+  const reminders=reminderStore(db,bills,()=>safety.get('health')?.failure,()=>safety.get('timer'),
+    client=>library.care(client).visits??{});
   const lastPosition = db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM tasks WHERE period=? AND day=?');
   const overdue = db.prepare('SELECT id FROM tasks WHERE period=? AND day<? AND done=0 ORDER BY day, position, id');
   const moveTask = db.prepare('UPDATE tasks SET day=?, position=? WHERE id=?');
