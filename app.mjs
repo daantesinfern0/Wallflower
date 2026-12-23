@@ -59,6 +59,7 @@ const assets = new Map([
   ['professional.css',['professional.css','text/css; charset=utf-8']],
   ['preferences.js', ['preferences.js','text/javascript; charset=utf-8']],
   ['studio.js', ['studio.js','text/javascript; charset=utf-8']],
+  ['desk.js', ['desk.js','text/javascript; charset=utf-8']],
   ['finder.js', ['finder.js','text/javascript; charset=utf-8']],
   ['studio.css', ['studio.css','text/css; charset=utf-8']],
   ['fonts.js', ['fonts.js', 'text/javascript; charset=utf-8']],

@@ -36,6 +36,7 @@ export function setupStudio($,save) {
     toggle('tips','Show button tooltips'));
   add('Appearance','Layout',select('navigation','Navigation',['Visible labels','Compact'])+select('density','Spacing')+range('size','Note text size'));
   add('Notes','Editor',select('width','Writing width')+range('spacing','Line spacing')+
+    toggle('selectionTools','Show formatting tools when selecting text')+
     '<p class="muted">Adjust text size in Appearance. Open Versions in the editor to review up to 20 earlier versions of each note or plan.</p>');
   add('Accessibility','Reading and navigation',range('scale','Interface text')+toggle('contrast','High contrast')+
     toggle('motion','Reduce motion')+'<button class="quiet" type="button" id="show-keys">Keyboard shortcuts</button>');
@@ -88,7 +89,7 @@ export function setupStudio($,save) {
   $('#show-keys').onclick=()=>help.showModal();
   function paint(){
     for(const key of ['navigation','density','width','motion','contrast','tips']) root.dataset[key]=prefs[key];
-    const expanded=prefs.clientPanel==='on';
+    const expanded=prefs.clientPanel==='on' && $('#note-reference').hidden;
     $('#client-panel').hidden=!expanded;
     $('#toggle-client-panel').setAttribute('aria-expanded',String(expanded));
     $('#toggle-client-panel').setAttribute('aria-label',expanded?'Hide client panel':'Show client panel');
@@ -127,7 +128,12 @@ export function setupStudio($,save) {
     paint();
     save();
   }
-  $('#toggle-client-panel').onclick=()=>change('clientPanel',prefs.clientPanel==='on'?'off':'on');
+  $('#toggle-client-panel').onclick=()=>{
+    if(!$('#note-reference').hidden){
+      $('#close-reference').click();
+      if(prefs.clientPanel==='off')change('clientPanel','on');
+    }else change('clientPanel',prefs.clientPanel==='on'?'off':'on');
+  };
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!event.defaultPrevented&&!$('#notes').hidden&&!document.querySelector('dialog[open]'))
       change('clientPanel','on');
@@ -135,7 +141,7 @@ export function setupStudio($,save) {
   $('#client-sort').addEventListener('change',event=>change('clientOrder',event.target.value));
   setupHints();
   show('Appearance');
-  return {show,entries,prefs,change,load,help};
+  return {show,entries,prefs,change,load,help,paint};
 }
 
 function setupHints(){

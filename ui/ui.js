@@ -1,5 +1,6 @@
 import { createWorkspaceTools } from './workspace.js';
 import { setupStudio } from './studio.js';
+import { setupDesk } from './desk.js';
 import { installFinder } from './finder.js';
 import { shortDate } from './preferences.js';
 import { renderIcon } from './icons.js';
@@ -620,6 +621,7 @@ function renderHistory() {
   if (!clientId) {
     $('#note-client').innerHTML = '<h2>Client details</h2><p class="muted">Select a session to see the client profile.</p>';
     $('#note-history').innerHTML = empty('notes', 'No session selected', 'Client notes will appear here.');
+    desk.history();
     return;
   }
   const client = byClient(clientId);
@@ -634,13 +636,15 @@ function renderHistory() {
   $('#open-profile').onclick = () => navigate('clients',clientId);
   $('#open-resources').onclick = () => practice.openResources(clientId);
   const sessions = data.appointments.filter(session => session.patient_id === client.id &&
-    (session.note_updated || (planClientId && session === currentSession && !session.cancelled))).reverse();
+    (session.note_updated || (session === currentSession && !session.cancelled))).reverse();
   $('#note-history').innerHTML = sessions.length ? sessions.map(session =>
     '<button class="history-item" data-note="' + session.id + '" aria-pressed="' +
     (!planClientId && session.id === currentSession?.id) + '"><strong>' + escape(displayDate(session.day)) +
-    ' · ' + session.start + '</strong><p>' + escape(session.title) + (session.cancelled ? ' · Removed from calendar' : '') +
-    '</p><p>' + escape(session.note_preview || 'Empty note') + '</p></button>').join('')
+    ' · ' + timeLabel(session.start,data.schedule) + '</strong><p>' + escape(session.title) +
+    (session.cancelled ? ' · Removed' : '') + ' · ' + (session.visit?.amended?.length?'Amended':session.visit?.finalized?'Finalized':'Draft') +
+    '</p></button>').join('')
     : empty('notes', 'No saved notes yet', 'Save a session note to add it to this history.');
+  desk.history();
 }
 
 function updateView(next, clientId) {
@@ -649,7 +653,8 @@ function updateView(next, clientId) {
   CSS.highlights?.delete('found');
   view = next;
   if(studio.prefs.startup==='last')studio.change('lastView',next);
-  if(currentSession && !planClientId && next==='notes')$('#note-date').textContent=sessionDate(currentSession)+(currentSession.cancelled?' · Removed from calendar':'');
+  if(next!=='notes')desk.reset();
+  if(currentSession && !planClientId && next==='notes')noteHeading(currentSession);
   for (const section of $$('.view')) section.hidden = section.id !== next;
   for (const button of $$('.rail button')) {
     if (button.dataset.view === next) button.setAttribute('aria-current', 'page');
@@ -668,6 +673,10 @@ function updateView(next, clientId) {
   notifications.view();
 }
 
+function noteHeading(session){
+  $('#note-title').textContent=byClient(session.patient_id)?.name||session.title;
+  $('#note-date').textContent=sessionDate(session)+' · '+session.title+(session.cancelled?' · Removed from calendar':'');
+}
 let taskMidnight;
 function openTaskLists() {
   taskPanels.forEach(panel => panel.open());
@@ -701,6 +710,8 @@ async function navigate(next, id, requestedPlan) {
         : byAppointment(id);
       if (!requestedPlan && !session) throw new Error('This session could not be found.');
       const note = await api(requestedPlan ? planRoute(requestedPlan) : 'notes/' + id);
+      if (view==='notes' && noteRevision!==savedRevision && !await flushNote())return;
+      desk.reset();
       planClientId = requestedPlan;
       currentSession = session;
       let content = note?.html ?? '';
@@ -718,19 +729,23 @@ async function navigate(next, id, requestedPlan) {
       noteRevision = 0;
       savedRevision = 0;
       if (!note&&!requestedPlan&&data.schedule.preferred) insert(data.schedule.preferred);
-      $('#note-title').textContent = requestedPlan ? 'Treatment Plan' : session.title;
-      $('#note-date').textContent = requestedPlan ? byClient(requestedPlan).name : sessionDate(session) + (session.cancelled ? ' · Removed from calendar' : '');
-      $('#note-status').textContent = note ? 'Saved on this computer' : 'Changes save automatically as you type.';
+      if(requestedPlan){
+        $('#note-title').textContent='Treatment Plan';
+        $('#note-date').textContent=byClient(requestedPlan).name;
+      }else noteHeading(session);
+      $('#note-status').textContent = note ? 'Saved locally' : noteRevision?'Unsaved changes':'Autosave on';
     }
     const hasDocument = Boolean(currentSession || planClientId);
     $('#note-body').hidden = !hasDocument;
     $('#note-empty').hidden = hasDocument;
-    $('#save-note').textContent = planClientId ? 'Save plan' : 'Save note';
+    $('#save-note').title = planClientId ? 'Save plan' : 'Save note';
+    $('#save-note').setAttribute('aria-label',$('#save-note').title);
     $('[data-transfer="session-pdf"]').hidden = Boolean(planClientId);
     $('[data-transfer="plan-pdf"]').hidden = !planClientId;
     for (const button of $$('[data-format], [data-template]')) button.disabled = !hasDocument;
     for (const button of $$('[data-template]')) button.hidden = Boolean(planClientId);
     pro.render();
+    desk.render();
     updateView(next,targetClient);
   } catch (error) {
     notify(error.message);
@@ -743,7 +758,8 @@ function markDirty() {
   if (!currentSession && !planClientId) return;
   editor.classList.toggle('blank', !editor.textContent.trim());
   noteRevision++;
-  $('#note-status').textContent = 'Saving…';
+  desk.draft();
+  $('#note-status').textContent = 'Unsaved changes';
   noteTimer ??= setTimeout(flushNote, 180);
 }
 
@@ -761,6 +777,7 @@ async function flushNote() {
     ? '<article data-plan-version="4">' + cleanNote(editor.innerHTML, true) + '</article>'
     : preview ? cleanNote(editor.innerHTML) : '';
   const plan = planClientId;
+  $('#note-status').textContent='Saving…';
   saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview,checkpoint }).then(({ updated }) => {
     checkpoint=false;
     savedRevision = revision;
@@ -769,10 +786,10 @@ async function flushNote() {
       session.note_updated = updated;
     } else byClient(plan).plan_updated = updated;
     renderHistory();
-    $('#note-status').textContent = noteRevision === revision ? 'Saved on this computer' : 'Saving…';
+    $('#note-status').textContent = noteRevision === revision ? 'Saved locally' : 'Unsaved changes';
     return true;
   }).catch(error => {
-    $('#note-status').textContent = 'Could not save. ' + error.message;
+    $('#note-status').textContent = 'Unsaved changes. ' + error.message;
     return false;
   });
   const success = await saveInFlight;
@@ -945,8 +962,7 @@ async function reloadData() {
   currentSession = currentSession && byAppointment(currentSession.id);
   if (planClientId) $('#note-date').textContent = byClient(planClientId)?.name ?? '';
   if (currentSession && !planClientId) {
-    $('#note-title').textContent = currentSession.title;
-    $('#note-date').textContent = sessionDate(currentSession) + (currentSession.cancelled ? ' · Removed from calendar' : '');
+    noteHeading(currentSession);
   }
 }
 
@@ -1061,6 +1077,7 @@ function forgetClient(id) {
   data.patients = data.patients.filter(c => c.id !== id);
   data.appointments = data.appointments.filter(s => s.patient_id !== id);
   if (planClientId === id || currentSession?.patient_id === id) {
+    desk.reset();
     clearTimeout(noteTimer);
     noteTimer=undefined;
     planClientId = currentSession = undefined;
@@ -1133,6 +1150,8 @@ function applyPreferences(theme, accent, font=settings.elements.font.value) {
 
 const settings = $('#settings-form');
 const studio=setupStudio($,()=>settings.dispatchEvent(new Event('change')));
+const desk=setupDesk({$,api,studio,current:()=>({s:currentSession,plan:planClientId}),
+  getData:()=>data,sessionDate,planRoute,insert,notify});
 installFinder({$,api,studio,navigate,notify,notifications,taskPanels,current:()=>view,ready:()=>workspaceOpen&&!locking&&!$('.workspace').hidden,
   async prepare(){
     if(view==='tasks')await Promise.all(taskPanels.map(p=>p.flush()));
@@ -1420,6 +1439,7 @@ const protection=createProtection({$,api,submitDialog,notify,getStatus:()=>secur
 });
 
 function hideWorkspace() {
+  desk.reset();
   endAppointmentDrag();
   CSS.highlights?.delete('found');
   window.wallflower?.clear();

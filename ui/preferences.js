@@ -6,7 +6,7 @@ export const options = {
   lastView: sections, dateStyle:['long','day','month','iso'],
   navigation:['labelled','compact'], density:['comfortable','compact','spacious'], width:['standard','narrow','full'],
   clientPanel:['on','off'], agenda:['on','off'], layoutWeek:['off','on'], clientOrder:['updated','az','za','latest','count','balance'],
-  contrast:['off','on'], motion:['off','on'], tips:['on','off'],
+  contrast:['off','on'], motion:['off','on'], tips:['on','off'], selectionTools:['on','off'],
   scale:[85,150,5], size:[12,28,1], spacing:[12,20,1]
 };
 export const defaults = Object.fromEntries(Object.entries(options).map(([key,list])=>

@@ -13,6 +13,8 @@ export const iconFiles = {
 };
 
 const icons = {
+  save:'<path d="M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-8h10v8"/>',
+  versions:'<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/>',
   more: '<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
   flag: '<path d="M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',

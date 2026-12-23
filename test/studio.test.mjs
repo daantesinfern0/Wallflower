@@ -51,13 +51,13 @@ test('search returns bounded pages with a lookahead row',t=>{
 });
 test('custom workspace preferences survive restore, invalid choices are rejected',t=>{
   const db=setup(t);
-  const prefs={...defaults,scale:150,spacing:19,size:25,startup:'last',layoutWeek:'on',clientPanel:'off',navigation:'compact'};
+  const prefs={...defaults,scale:150,spacing:19,size:25,startup:'last',layoutWeek:'on',clientPanel:'off',selectionTools:'off',navigation:'compact'};
   for(const theme of themes)for(const accent of accents)db.savePreferences(theme,accent,'off','plex',prefs);
   const saved=db.backup();
   db.savePreferences('studio','mulberry','on','instrument',defaults);
   db.restore(saved);
   assert.deepEqual(JSON.parse(db.getAppearance().workspace),prefs);
-  for(const invalid of [{navigation:'invalid'},{clientPanel:'invalid'},{scale:250},{density:'xx'},{unknown:true},{width:1},{size:20.5}]){
+  for(const invalid of [{navigation:'invalid'},{clientPanel:'invalid'},{selectionTools:'invalid'},{scale:250},{density:'xx'},{unknown:true},{width:1},{size:20.5}]){
     assert.throws(()=>db.savePreferences('studio','mulberry','on','plex',invalid));
     assert.throws(()=>db.restore({...saved,preferences:{workspace:JSON.stringify(invalid)}}));
   }

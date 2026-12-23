@@ -87,7 +87,9 @@ export function professionalUI({$,api,escape:e,notify,submitDialog,showFormError
     if (!s) {el.textContent='';el.classList.remove('ending');return;}
     const total=minutes(s.end)-minutes(s.start);
     const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(s.visit.started))/1000));
-    el.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / '+total+':00';
+    const remaining=total*60-seconds;
+    const label=remaining<=0?'Over time':remaining<=300?Math.ceil(remaining/60)+' min left':'';
+    el.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' / '+total+':00'+(label?' · '+label:'');
     el.classList.toggle('ending',seconds>=(total-5)*60);
     back.lastElementChild.textContent='Return to session · '+el.textContent;
   }

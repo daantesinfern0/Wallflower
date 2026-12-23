@@ -222,6 +222,53 @@ body:has(#calendar:not([hidden])) #notice {bottom:78px}
 #button-tip { position:fixed; inset:auto; margin:0; padding:6px 10px; max-width:min(320px,90vw); font-size:.88rem; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:6px; pointer-events:none; box-shadow:0 3px 12px #0002; }
 #settings-form #settings-status:empty { display:none; }
 #editor:focus-visible { outline:0; box-shadow:inset 2px 0 var(--tone); }
+
+/* Session desk */
+#notes .note-meta { background:var(--fade); padding-block:var(--gap); flex:none; }
+#notes #session-bar { padding:0; gap:5px; }
+#document-state { color:var(--ink); font-weight:600; }
+#elapsed:empty { display:none; }
+#notes #elapsed.ending { color:var(--accent); background:var(--soft); padding:4px 8px; border-radius:var(--corner); }
+#notes :is(.note-meta,.note-status,.history-header) .icon-button {
+  width:30px; height:30px; color:var(--muted); border-color:transparent;
+}
+#notes :is(.note-meta,.note-status,.history-header) .icon-button:hover { background:var(--hover); color:var(--ink); }
+#notes .editor-toolbar .template-button { display:flex; align-items:center; gap:5px; width:auto; font-size:.93rem; font-weight:500; }
+#template-toggle { margin-left:auto; }
+#notes .note-status { display:flex; gap:4px; flex-wrap:wrap; align-items:center; flex:none; padding-block:6px; }
+#note-status { flex:1 1 110px; overflow-wrap:anywhere; }
+#history-query { margin:0 10px 6px; padding:7px; width:auto; }
+#history-empty { margin:0 14px; }
+#notes .history-header { gap:1px; padding:9px; }
+#notes .note-history { padding:6px; }
+#notes .history-item strong { font-size:.93rem; }
+#writing-area,#draft-area,#note-reference { display:flex; min-width:0; min-height:0; }
+#writing-area { flex:1 0 210px; }
+#notes .note-body { container-type:inline-size; }
+#draft-area { flex:1; flex-direction:column; }
+#draft-start { padding:10px var(--pad) 0; display:flex; gap:5px; flex-wrap:wrap; }
+#note-reference { width:39%; flex-direction:column; background:var(--surface); border-left:1px solid var(--line); }
+#note-reference>div:first-child { display:flex; align-items:center; padding:10px 12px 5px; gap:5px; }
+#note-reference select { flex:1; min-width:0; font-size:.93rem; padding:6px; }
+#note-reference small { margin:0 16px; }
+#reference-content { padding:14px 16px; font-size:var(--writing-size); line-height:var(--leading); user-select:text; }
+#compare-note[aria-expanded=true],#reference-plan[aria-pressed=true] { background:var(--soft); color:var(--ink); }
+.desk-menu,#selection-tools {
+  inset:auto; position:fixed; margin:0; padding:4px; background:var(--panel); color:var(--ink);
+  border:1px solid var(--line); border-radius:var(--corner); box-shadow:0 6px 20px #0003;
+  max-height:min(48dvh,360px); max-width:min(300px,90vw); overflow:auto;
+}
+#notes .desk-menu button { display:block; width:100%; height:auto; text-align:left; padding:8px 12px; font-size:.93rem; overflow-wrap:anywhere; border:0; }
+#notes .desk-menu button:not(:hover) { background:transparent; color:var(--ink); }
+#notes #custom-note { border-top:1px solid var(--line); }
+#selection-tools:popover-open { display:flex; }
+#selection-tools button { padding:0; width:32px; height:32px; border-color:transparent; }
+#selection-tools button[aria-pressed=true] { background:var(--soft); }
+@container (max-width:620px) {
+  #writing-area { flex-direction:column; }
+  #writing-area:has(#note-reference:not([hidden])) { flex-basis:400px; }
+  #note-reference { width:100%; flex:1; border-left:0; border-top:1px solid var(--line); }
+}
 .empty-action { margin:0 auto 16px; display:flex; width:fit-content; }
 
 /* Keep the Windows caption buttons native, including the Snap Layouts menu. */

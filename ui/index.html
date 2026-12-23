@@ -139,18 +139,18 @@
           <button class="quiet" data-view="calendar">Go to calendar</button>
         </div>
         <div id="note-body" class="note-body" hidden>
-          <div id="session-bar" class="pro-actions">
-            <span id="document-state"></span><button id="sign-note" class="quiet compact">Finalize</button>
-            <button id="prepare" class="quiet compact">Prepare</button>
-            <button id="find-notes" class="quiet compact">Search history</button>
-            <span id="elapsed"></span><button id="session-toggle" class="quiet compact">Start session</button>
-          </div>
           <div class="note-meta">
-            <div><h2 id="note-title"></h2><p id="note-date" class="muted"></p></div>
-            <button id="versions" class="quiet compact" title="Compare, restore or remove this document">Versions</button>
-            <button id="save-note" class="primary">Save note</button>
-            <button class="quiet compact" data-transfer="session-pdf" title="Export session PDF" aria-label="Export session PDF">Export <span data-icon="download"></span></button>
-            <button class="quiet compact" data-transfer="plan-pdf" title="Export treatment plan PDF" aria-label="Export treatment plan PDF" hidden>Export <span data-icon="download"></span></button>
+            <div><h2 id="note-title"></h2><p class="muted"><span id="note-date"></span> · <span id="document-state"></span></p></div>
+            <div id="session-bar" class="pro-actions">
+              <span id="elapsed"></span><button id="session-toggle" class="quiet compact">Start session</button>
+            </div>
+            <button id="compare-note" class="quiet compact" aria-controls="note-reference" aria-expanded="false"><span data-icon="columns"></span>Compare</button>
+            <button id="save-note" class="icon-button" data-icon="save" title="Save note" aria-label="Save note" ></button>
+            <button id="note-more" class="icon-button" data-icon="more" title="More actions" aria-label="More actions" popovertarget="note-actions"></button>
+            <div class="desk-menu" id="note-actions" popover>
+              <button id="prepare">Prepare session</button>
+              <button id="find-notes">Advanced history search</button>
+            </div>
           </div>
           <div class="editor-toolbar" role="group" aria-label="Text formatting">
             <button type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
@@ -162,21 +162,56 @@
             <button type="button" data-format="insertUnorderedList" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
             <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list" data-icon="numbered"></button>
             <button type="button" data-format="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
-            <span class="tool-divider template-divider"></span>
-            <button type="button" class="template-button" data-template="SOAP" title="Insert SOAP template">SOAP</button>
-            <button type="button" class="template-button" data-template="DAP" title="Insert DAP template">DAP</button>
-            <button class="template-button" id="custom-note">Templates</button>
+            <button class="template-button" id="template-toggle" popovertarget="note-templates">Templates <span data-icon="down"></span></button>
+            <div id="note-templates" class="desk-menu" popover>
+              <button data-template="SOAP">SOAP</button><button data-template="DAP">DAP</button>
+              <div id="saved-templates"></div>
+              <button id="custom-note">Manage templates</button>
+            </div>
+            <button id="reference-plan" class="template-button" title="Reference treatment plan"><span data-icon="pin"></span>Plan</button>
           </div>
-          <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Session note" data-placeholder="Add a note here…"></div>
-          <footer id="note-status" class="note-status muted" role="status"></footer>
+          <div id="writing-area">
+            <div id="draft-area">
+              <div id="draft-start" hidden>
+                <button id="blank-note" class="quiet compact">Blank note</button>
+                <button id="start-template" class="quiet compact" popovertarget="note-templates">Use template</button>
+                <button id="start-previous" class="quiet compact">View previous session</button>
+              </div>
+              <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Session note" data-placeholder="Add a note here…"></div>
+            </div>
+            <aside id="note-reference" hidden aria-label="Read-only reference">
+              <div><select id="reference-select" aria-label="Reference document"></select>
+              <button id="close-reference" class="icon-button" data-icon="close" title="Close comparison" aria-label="Close comparison" ></button></div>
+              <small class="muted">Read only</small>
+              <div id="reference-content" class="editor" aria-live="polite"></div>
+            </aside>
+          </div>
+          <div id="selection-tools" role="group" aria-label="Format selection" popover="manual">
+            <button data-format="bold" aria-label="Bold"><b>B</b></button>
+            <button data-format="italic" aria-label="Italic"><i>I</i></button>
+            <button data-format="underline" aria-label="Underline"><u>U</u></button>
+            <button data-format="highlight" aria-label="Highlight" data-icon="highlight"></button>
+          </div>
+          <footer class="note-status muted">
+            <span id="note-status" role="status"></span>
+            <button id="versions" class="icon-button" data-icon="versions" title="Versions" aria-label="Versions" ></button>
+            <button class="icon-button" data-icon="download" title="Export session PDF" aria-label="Export session PDF" data-transfer="session-pdf"></button>
+            <button class="icon-button" data-icon="download" title="Export treatment plan PDF" aria-label="Export treatment plan PDF" data-transfer="plan-pdf" hidden></button>
+            <button id="sign-note" class="quiet compact">Finalize</button>
+          </footer>
         </div>
       </section>
       <aside id="client-panel" class="notes-side" aria-label="Client profile and note history">
         <section class="panel client-panel"><div id="note-client"></div></section>
         <section class="panel history-panel">
-          <header class="history-header"><h2 aria-label="Session history">History</h2><button id="new-note" class="quiet compact"><span data-icon="plus"></span>New note</button><button class="icon-button" data-transfer="history-pdf" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF"></button></header>
+          <header class="history-header"><h2 aria-label="Session history">History</h2>
+            <button id="history-toggle" class="icon-button" data-icon="search" title="Search history" aria-label="Search history" aria-expanded="false"></button>
+            <button id="new-note" class="icon-button" data-icon="plus" title="New note" aria-label="New note" ></button>
+            <button class="icon-button" data-icon="download" title="Export client history PDF" aria-label="Export client history PDF" data-transfer="history-pdf"></button></header>
+          <input id="history-query" type="search" aria-label="Search this client's notes" placeholder="Search this client’s notes" hidden>
           <button id="pinned-plan" class="history-item" hidden><span data-icon="pin"></span><strong>Treatment Plan</strong></button>
           <div id="note-history" class="note-history"></div>
+          <p id="history-empty" class="muted" role="status" hidden>No matching notes</p>
         </section>
       </aside>
     </main>
