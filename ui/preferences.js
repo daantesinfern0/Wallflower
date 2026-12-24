@@ -7,10 +7,10 @@ export const options = {
   navigation:['labelled','compact'], density:['comfortable','compact','spacious'], width:['standard','narrow','full'],
   clientPanel:['on','off'], agenda:['on','off'], layoutWeek:['off','on'], clientOrder:['updated','next','az','za','latest','count','balance'],
   contrast:['off','on'], motion:['off','on'], tips:['on','off'], selectionTools:['on','off'],
-  scale:[85,150,5], size:[12,28,1], spacing:[12,20,1]
+  scale:[85,150,5], size:[12,28,1], spacing:[12,20,1], texture:[0,100,1]
 };
 export const defaults = Object.fromEntries(Object.entries(options).map(([key,list])=>
-  [key,({scale:100,size:16,spacing:17,lastView:'calendar'})[key] ?? list[0]]));
+  [key,({scale:100,size:16,spacing:17,texture:100,lastView:'calendar'})[key] ?? list[0]]));
 export function validOptions(value) {
   return !!value && typeof value==='object' && !Array.isArray(value) &&
     Object.entries(value).every(([key,v])=>{

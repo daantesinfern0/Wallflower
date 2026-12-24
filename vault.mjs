@@ -56,8 +56,10 @@ function writeMetadata(path,data) {
   renameSync(tmp,path);
 }
 function lockAppearance(store) {
-  const {theme,accent,font}=store.getAppearance();
-  return {theme,accent,font};
+  const {theme,accent,font,workspace}=store.getAppearance();
+  const appearance={theme,accent,font};
+  if(theme==='warm' && workspace)appearance.texture=JSON.parse(workspace).texture;
+  return appearance;
 }
 function plaintext(file) {
   const fd=openSync(file,'r'), header=Buffer.alloc(16);
@@ -177,9 +179,11 @@ export function openVault(file) {
     get ready(){return !!meta;},
     get options(){return {idle:5,minimize:false,capture:!store,clipboard:60,...options};},
     status() {
-      const {theme,accent,font}=meta?.appearance ?? {};
+      const {theme,accent,font,texture}=meta?.appearance ?? {};
+      const appearance={theme,accent,font};
+      if(theme==='warm' && Number.isInteger(texture) && texture>=0 && texture<=100)appearance.texture=texture;
       return {setup:legacy?'upgrade':meta?null:'new',hasPassword:!!(meta || legacy?.digest),
-        appearance:{theme,accent,font},hello:meta?.hello?.id};
+        appearance,hello:meta?.hello?.id};
     },
     async setup(input,valid) {
       if (meta) fail('Workspace already protected.');

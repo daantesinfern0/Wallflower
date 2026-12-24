@@ -64,7 +64,7 @@ kbd { border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
 .split,.task-lists,.notes-side { gap:min(var(--gap),12px); }
 .section-header { padding:calc(var(--pad) * .7) var(--pad); flex-wrap:wrap; gap:var(--gap); }
 .view:where(:not(#settings)) .section-header { background:var(--fade); }
-.task-panel[data-period="weekly"]:not(.receiving) { background:var(--background); }
+.task-panel[data-period="weekly"]:not(.receiving) { background-color:var(--background); }
 .task-panel[data-period="weekly"] .section-header { background:transparent; }
 .section-header p,.note-meta p { margin-top:2px; }
 .view .quiet:hover:not(:disabled),.view .icon-button:hover:not(:disabled) { color:var(--ink); }
@@ -220,8 +220,26 @@ body:has(#calendar:not([hidden])) #notice {bottom:78px}
 #settings-form fieldset > *+* { margin-top:6px; }
 #settings-form legend { font-size:1rem; font-family:var(--body-font); }
 #settings-form select,#finder select { padding:7px; max-width:100%; background:var(--surface); }
-.preview-warm { background:#edddce; }
-.preview-warm i { background:#fffbf4; }
+.preview-journal { background:#f8e5b7 url("branding/honey-vellum.png") center / 480px; }
+.preview-journal i { background:#dfc69a; }
+.journal-texture { display:grid; grid-template-columns:minmax(0,1fr) 4rem; gap:8px; align-items:center; }
+.journal-texture label { flex:1; min-width:0; }
+.journal-texture [type=range] { cursor:pointer; }
+/* Mask only the tile. Text, selection colors and control contrast stay independent. */
+@media screen and (forced-colors:none) {
+  :root[data-theme=warm] :where(#draft-area,.calendar-panel,.task-panel:not(.receiving),#clients,#payments,#notifications,.settings-panel,.lock-panel,.type-sample) {
+    --paper-strength:.45;
+    --paper-veil:color-mix(in srgb,transparent calc(var(--journal-grain,100%) * var(--paper-strength)),var(--paper-base,var(--panel)));
+    background-image:linear-gradient(var(--paper-veil),var(--paper-veil)),url("branding/honey-vellum.png");
+    background-size:auto,480px 480px;
+  }
+  :root[data-theme=warm] :is(#draft-area,.type-sample) { --paper-strength:1; }
+  :root[data-theme=warm] :is(.calendar-panel,.task-panel[data-period=daily]) { --paper-strength:.7; }
+  :root[data-theme=warm] .task-panel[data-period=weekly]:not(.receiving) { --paper-base:var(--surface); background-color:var(--paper-base); }
+  :root[data-theme=warm] .type-sample { background-color:var(--panel); }
+  :root[data-theme=warm] :is(.notes-side,.agenda) { background-color:var(--surface); }
+  :root[data-theme=warm] :is(dialog,[popover]) { color:var(--ink); }
+}
 .preview-mono { background:#000; }
 .preview-mono i { background:#eee; }
 .preview-studio { background:#15181d; }
@@ -269,7 +287,7 @@ body:has(#calendar:not([hidden])) #notice {bottom:78px}
 #settings-form legend { width:100%; padding:12px 0 0; border-top:1px solid var(--line); font-weight:600; }
 #settings-form .setting-reset { font-size:.85rem; font-weight:400; padding:3px 7px; color:var(--tone); }
 #settings-form legend .setting-reset { float:right; }
-#settings-form [data-group="Appearance"]:has(.pref-row) { display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:8px; }
+#settings-form [data-group="Appearance"]:has(> .pref-row) { display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:8px; }
 #settings-form [data-group="Appearance"] .pref-row { grid-column:1; }
 #settings-form .theme-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(min-width:1210px) { #settings-form .theme-options { grid-template-columns:repeat(6,minmax(0,1fr)); } }

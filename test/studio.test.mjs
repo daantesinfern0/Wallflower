@@ -49,6 +49,20 @@ test('search returns bounded pages with a lookahead row',t=>{
   assert.equal(next.length,10);
   assert.equal(page[50].task,next[0].task);
 });
+test('Journal keeps legacy Warm selections and restores the chosen grain',t=>{
+  const db=setup(t);
+  db.savePreferences('warm','honey','on','plex',{scale:100});
+  const legacy=db.getAppearance();
+  assert.equal(legacy.theme,'warm');
+  assert.equal({...defaults,...JSON.parse(legacy.workspace)}.texture,100);
+  for(const texture of [0,37,100]){
+    db.savePreferences('warm','honey','on','plex',{texture});
+    const backup=db.backup();
+    db.savePreferences('studio','sage','on','plex',defaults);
+    db.restore(backup);
+    assert.equal(JSON.parse(db.getAppearance().workspace).texture,texture);
+  }
+});
 test('custom workspace preferences survive restore, invalid choices are rejected',t=>{
   const db=setup(t);
   const prefs={...defaults,scale:150,spacing:19,size:25,startup:'last',layoutWeek:'on',clientPanel:'off',selectionTools:'off',navigation:'compact'};
@@ -57,7 +71,7 @@ test('custom workspace preferences survive restore, invalid choices are rejected
   db.savePreferences('studio','mulberry','on','instrument',defaults);
   db.restore(saved);
   assert.deepEqual(JSON.parse(db.getAppearance().workspace),prefs);
-  for(const invalid of [{navigation:'invalid'},{clientPanel:'invalid'},{selectionTools:'invalid'},{scale:250},{density:'xx'},{unknown:true},{width:1},{size:20.5}]){
+  for(const invalid of [{texture:-1},{texture:101},{texture:1.5},{texture:'25'},{navigation:'invalid'},{clientPanel:'invalid'},{selectionTools:'invalid'},{scale:250},{density:'xx'},{unknown:true},{width:1},{size:20.5}]){
     assert.throws(()=>db.savePreferences('studio','mulberry','on','plex',invalid));
     assert.throws(()=>db.restore({...saved,preferences:{workspace:JSON.stringify(invalid)}}));
   }

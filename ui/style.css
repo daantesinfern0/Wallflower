@@ -36,13 +36,24 @@
 :root[data-accent="honey"] { --tone:var(--honey); }
 :root[data-accent="iris"] { --tone:var(--iris); }
 :root[data-theme="warm"] {
-  --background:#f3e8db;
-  --panel:#fffbf4;
-  --surface:#f7eee3;
-  --hover:#edddce;
-  --line:#dfcfbd;
-  --ink:#352821;
-  --muted:#705c50;
+  /* Keep the saved Warm identifier compatible with existing workspaces. */
+  --background:#e3cda5;
+  --panel:#f8e5b7;
+  --surface:#eedbb7;
+  --hover:#e8d2a9;
+  --line:#cbb38b;
+  --ink:#402e21;
+  --muted:#614b38;
+  --mulberry:#792e52;
+  --lavender:#60407c;
+  --sage:#3b532e;
+  --slate:#334c70;
+  --clay:#7a3823;
+  --petrol:#0f534c;
+  --honey:#67420d;
+  --iris:#3f408e;
+  --danger:#882d29;
+  --highlight:#ffcd60;
   --task-bg:#f8e1c1;
   --task-ink:#793d24;
 }

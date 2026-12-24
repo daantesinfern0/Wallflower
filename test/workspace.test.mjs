@@ -38,6 +38,10 @@ test('first run resumes after unlock, validates defaults atomically and ends per
   vault.lock();
   await vault.unlock(next,valid);
   assert.equal(vault.store.safety.get('welcome'),null);
+  vault.store.savePreferences('warm','sage','on','plex',{texture:0,startup:'clients'});
+  vault.appearance();
+  vault.lock();
+  assert.deepEqual(vault.status().appearance,{theme:'warm',accent:'sage',font:'plex',texture:0});
 });
 test('storage reports original attachment sizes without file bodies, counts shared files once and respects privacy',t=>{
   const db=openStore(':memory:');

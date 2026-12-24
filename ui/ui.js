@@ -1249,8 +1249,8 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
   }
 });
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
-function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace }) {
-  studio.load(workspace);
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace, texture }) {
+  studio.load(workspace,texture);
   weekScroll=undefined;
   weekly=studio.prefs.layoutWeek==='on';
   settings.elements.theme.value = theme;

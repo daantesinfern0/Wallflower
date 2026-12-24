@@ -61,6 +61,10 @@ export function setupStudio($,save) {
   add('About','Wallflower','<p class="brand"><span class="flower" aria-hidden="true"></span>wallflower</p><p>Version 0.1.0 · Offline desktop workspace</p><p class="muted">Typeface families are bundled under the SIL Open Font License. Licence files are included in the fonts folder.</p>');
   const quick=$('#quick-settings'), results=$('#settings-results'), protection=$('#protection-form');
   const reset=$('#reset-appearance'), sample=document.createElement('div');
+  const paper=document.createElement('div');
+  paper.className='journal-texture';
+  paper.innerHTML=range('texture','Paper texture');
+  form.querySelector('.theme-options').after(paper);
   sample.className='type-sample';
   sample.innerHTML='<h2>Session notes</h2><p>Review progress and next steps.</p>';
   form.append(sample);
@@ -72,7 +76,7 @@ export function setupStudio($,save) {
   nav.innerHTML=categories.map(([name,icon,group])=>
     (group?'<h3>'+group+'</h3>':'')+`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
   const appearance={theme:root.dataset.theme,accent:root.dataset.accent,font:defaultFont,
-    navigation:defaults.navigation,density:defaults.density,size:defaults.size};
+    navigation:defaults.navigation,density:defaults.density,size:defaults.size,texture:defaults.texture};
   const singleResets=new Map();
   function restore(keys){
     for(const key of keys){
@@ -117,6 +121,7 @@ export function setupStudio($,save) {
     };
   }
   function sync(){
+    paper.hidden=form.elements.theme.value!=='warm';
     for(const field of quickFields){
       const key=field.dataset.quick;
       const source=key==='idle'?protection.elements.idle:form.elements[key];
@@ -127,7 +132,7 @@ export function setupStudio($,save) {
     const mono=form.elements.theme.value==='mono';
     for(const radio of form.elements.accent)radio.disabled=mono;
     $('#quick-look').textContent=(mono?'Monochrome':cap(form.elements.accent.value||appearance.accent))+' · '+form.elements.navigation.selectedOptions[0].text;
-    for(const [key,b] of singleResets)b.hidden=form.elements[key].value===String(appearance[key])||(mono&&key==='accent');
+    for(const [key,b] of singleResets)b.hidden=form.elements[key].value===String(appearance[key])||(mono&&key==='accent')||(paper.hidden&&key==='texture');
     reset.hidden=$('#settings-title').textContent!=='Appearance'||[...singleResets.values()].every(b=>b.hidden);
   }
   protection.addEventListener('protection-render',sync);
@@ -136,7 +141,8 @@ export function setupStudio($,save) {
     if(b)show(b.dataset.open);
   };
   const aliases={
-    idle:'auto lock timeout inactivity',clipboard:'clipboard copy',scale:'zoom',theme:'dark warm polished monochrome black white amoled light system',
+    idle:'auto lock timeout inactivity',clipboard:'clipboard copy',scale:'zoom',theme:'dark warm journal polished monochrome black white amoled light system',
+    texture:'journal grain honey vellum intensity',
     navigation:'sidebar labels compact',font:'typography typeface',startup:'launch',dateStyle:'date format',
     calendarTasks:'completed tasks',privacy:'privacy mode',capture:'screenshots',quiet:'quiet hours',
     'hours':'duration buffer blocked hours week','bin-days':'recycle bin deleted trash retention',
@@ -149,7 +155,7 @@ export function setupStudio($,save) {
       const name=block.dataset.group;
       if(block===quick)continue;
       for(const node of block.querySelectorAll('legend,h2,.key-row,label,button,select,input,summary')){
-        if(node.closest('#space-report,.setting-reset')||node.hidden||node.closest('.native-control[hidden]'))continue;
+        if(node.closest('#space-report,.setting-reset,.journal-texture[hidden]')||node.hidden||node.closest('.native-control[hidden]'))continue;
         if(node.matches('input,select')&&node.closest('label'))continue;
         const control=node.querySelector('input,select')||node;
         const key=control.name||control.id;
@@ -264,13 +270,14 @@ export function setupStudio($,save) {
     root.style.fontSize=14*prefs.scale/100+'px';
     root.style.setProperty('--writing-size',prefs.size+'px');
     root.style.setProperty('--leading',prefs.spacing/10);
+    root.style.setProperty('--journal-grain',prefs.texture+'%');
     for(const out of form.querySelectorAll('[data-range]')){
       const k=out.dataset.range;
-      out.value=k==='scale'?prefs.scale+'%':k==='size'?prefs.size+' px':(prefs.spacing/10).toFixed(1);
+      out.value=k==='size'?prefs.size+' px':k==='spacing'?(prefs.spacing/10).toFixed(1):prefs[k]+'%';
     }
   }
-  function load(raw){
-    Object.assign(prefs,defaults,raw?JSON.parse(raw):{});
+  function load(raw,texture=defaults.texture){
+    Object.assign(prefs,defaults,{texture},raw?JSON.parse(raw):{});
     for(const [key,value] of Object.entries(prefs)){
       const input=form.elements[key];
       if(!input)continue;
