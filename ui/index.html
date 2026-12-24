@@ -243,6 +243,12 @@
     <main id="payments" class="view panel" hidden>
       <header class="section-header">
         <div><h1>Payments</h1><p class="muted" id="payment-range" aria-live="polite"></p></div>
+        <div class="client-actions">
+          <button class="quiet sensitive" id="annual">Year summary</button>
+          <button class="icon-button" data-transfer="payments-pdf" title="Export monthly statement PDF" aria-label="Export monthly statement PDF" data-icon="download"></button>
+        </div>
+      </header>
+      <div class="payment-navigation">
         <div class="payment-period">
           <button id="payment-prev" class="icon-button" data-icon="left" aria-label="Previous month"></button>
           <strong id="payment-month"></strong>
@@ -254,11 +260,10 @@
           <div class="layout-choice" role="group" aria-label="Payments layout">
             <button data-payment-layout="overview" aria-pressed="true"><span data-icon="chart"></span>Overview</button>
             <button data-payment-layout="calendar" aria-pressed="false"><span data-icon="calendar"></span>Calendar</button>
+            <button data-payment-layout="register" aria-pressed="false"><span data-icon="rows"></span>Register</button>
           </div>
-          <button class="quiet sensitive" id="annual">Year summary</button>
-          <button class="quiet" data-transfer="payments-pdf" title="Export monthly statement PDF" aria-label="Export monthly statement PDF"><span data-icon="download"></span><span>Statement PDF</span></button>
         </div>
-      </header>
+      </div>
       <div id="payment-summary"></div>
     </main>
     <main id="settings" class="view" hidden>

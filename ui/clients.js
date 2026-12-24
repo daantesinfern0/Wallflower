@@ -51,7 +51,7 @@ export function matchesClient(r,filter,now,planEvery){
 }
 
 export function createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
-  api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate, planEvery, prepare }) {
+  api, notify, getData, saveOptions, edit, submitDialog, showFormError, navigate, planEvery, prepare, billingChanged }) {
   const results = $('#client-results'), search = $('#client-search');
   const filter = $('#client-filter'), sort = $('#client-sort');
   const form = $('#billing-form'), entries = $('#payment-entries');
@@ -269,7 +269,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
     billingSession = s;
     form.reset();
     showFormError(form);
-    $('#billing-session').textContent = getData().patients.find(c=>c.id===selected).name+' · '+sessionDate(s);
+    $('#billing-session').textContent = getData().patients.find(c=>c.id===s.patient_id).name+' · '+sessionDate(s);
     fields.currency.value = s.bill?.currency ?? preferences().currency;
     fields.currency.disabled = Boolean(s.bill?.payments.length);
     fields.fee.value = amount(s.bill?.fee==null?null:s.bill.fee+(s.bill.waiver||0),fields.currency.value);
@@ -325,6 +325,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
         panel.scrollTop += button.getBoundingClientRect().top - offset;
       }
     }
+    billingChanged();
     notify('Payments saved.');
   }
   form.onsubmit = event=>{
@@ -420,6 +421,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
   function reviewBill(id){
     const session=getData().appointments.find(s=>s.id===id);
     if(!session)return;
+    if(!$('#payments').hidden && preferences().privacy!=='on')return openBill(session);
     if(privateMode()){notify('Turn off privacy and Discreet mode to view payments.');return;}
     if(selected!==session.patient_id)show(session.patient_id);
     if(tab!=='Payments'){tab='Payments';render(false,true);}

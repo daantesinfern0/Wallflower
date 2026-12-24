@@ -1,154 +1,269 @@
 import { localDay, paymentReport, reportLabels, shiftMonth, statuses } from './payment-report.js';
 import { amount } from './money.js';
+import { renderIcon } from './icons.js';
 
-const count = (n,label) => n+' '+label+(n===1?'':'s');
-const row = (label,value) => `<div class="payment-line-item"><span>${label}</span><strong>${value}</strong></div>`;
-const reset = '<button class="quiet compact" data-week="-1">Full month</button>';
-const weekDetails = (group,cash) => count(group.sessions,'session')+' · '+statuses(group)+
-  (group.label ? ' · '+cash(group.fees)+' in fees · '+cash(group.due)+' still due' : '');
+const count=(n,label)=>n+' '+label+(n===1?'':'s');
+const btn=(attr,label,icon='',only=false)=>`<button class="${only?'icon-button':'quiet compact'}" ${attr}
+  ${only?'title="'+label+'" aria-label="'+label+'"':''}>${icon?renderIcon(icon):''}${only?'':label}</button>`;
+const net=transactions=>transactions.reduce((n,t)=>n+t.amount,0);
+const method=t=>t.method||'Unspecified';
 
-function summaryCards(r,{cash,date,average,receiptsDelta,sessionsDelta,prior}) {
-  const card = (label,value,detail,extra='') => `<div><span>${label}</span><strong>${value}</strong>
-    <small>${detail}</small>${extra && '<small>'+extra+' '+prior+'</small>'}</div>`;
+function summary(r,{cash,date,average,receiptsDelta,sessionsDelta,prior},mode){
+  const item=(label,value,detail)=>`<div><small>${label}</small><strong>${value}</strong><small>${detail}</small></div>`;
   return `<section class="payment-cards" aria-label="Month totals">
-    ${card('Payments received',cash(r.received),count(r.payments,'payment'),receiptsDelta)}
-    ${card('Outstanding',cash(r.outstanding),'As of '+date(r.through))}
-    ${card('Sessions taken',r.sessions,r.paid+' fully paid',sessionsDelta)}
-    ${card('Session fees',cash(r.fees),'Avg. '+average+' / session')}
-  </section>${r.missing ? `<p class="amount-due">${count(r.missing,'completed session')} ${r.missing===1?'has':'have'} no fee set. Set fees in Clients to include them in balances and averages.</p>` : ''}`;
+    ${item('Received',cash(r.received),receiptsDelta+' '+prior)}
+    <button data-mode="due" aria-pressed="${mode==='due'}"><small>Outstanding ${renderIcon('right')}</small>
+      <strong>${cash(r.outstanding)}</strong><small>As of ${date(r.through)}</small></button>
+    ${item('Sessions',r.sessions,r.paid+' fully paid · '+sessionsDelta+' '+prior)}
+    ${item('Session fees',cash(r.fees),'Avg. '+average+' / session')}
+    </section>${r.missing?btn('data-mode="missing" aria-pressed="'+(mode==='missing')+'"',
+      count(r.missing,'session')+' without a fee · Review','edit'):''}`;
 }
 
-function overview(r,selected,{cash}) {
-  const group = r.weeks[selected] ?? r;
-  const max = Math.max(1,...r.weeks.map(w=>w.received));
+function overview(r,week,{cash}){
+  const group=r.weeks[week]??r;
+  const max=Math.max(1,...r.weeks.map(w=>Math.abs(w.received)));
   return `<div class="payment-columns">
-    <section class="payment-block">
-      <div class="payment-heading"><h2>Weekly receipts</h2><span>Avg. ${cash(r.averageWeek)} / week</span></div>
-      <div class="payment-bars">${r.weeks.map((w,i)=>`
-        <button data-week="${i}" aria-pressed="${selected===i}" title="Show breakdown for ${w.label}">
-          <span>${w.label}</span><progress aria-hidden="true" max="${max}" value="${w.received}"></progress>
-          <strong>${cash(w.received)}</strong>
-        </button>`).join('')}</div>
-      <small>By payment date · Select a week to see its breakdown</small>
-    </section>
-    <section class="payment-block" aria-live="polite">
-      <div class="payment-heading"><h2>Payment methods</h2>${group!==r?reset:''}</div>
-      <small>${group.label || r.title} · ${count(group.payments,'payment')} · ${cash(group.received)}</small>
-      <div class="payment-methods">${Array.from(group.methods,([name,value])=>row(name,cash(value))).join('') ||
-        '<p class="muted">No payments recorded for this period.</p>'}</div>
-      <small>${weekDetails(group,cash)}</small>
-    </section>
-  </div>`;
+    <section><div class="payment-heading"><h2>Weekly receipts</h2><small>Avg. ${cash(r.averageWeek)} / week</small></div>
+    <div class="payment-bars">${r.weeks.map((w,i)=>`
+      <button data-week="${i}" aria-pressed="${week===i}"><span>${w.label}</span>
+      <progress aria-hidden="true" max="${max}" value="${Math.abs(w.received)}"></progress>
+      <strong>${cash(w.received)}</strong></button>`).join('')}</div>
+    <small>By payment date · Net of refunds</small></section>
+    <section class="payment-side" aria-live="polite">
+      <div class="payment-heading"><h2>Payment methods</h2>${week>=0?btn('data-week="-1"','Full month'):''}</div>
+      <small>${group.label||r.title} · ${count(group.payments,'transaction')} · ${cash(group.received)}</small>
+      ${[...group.methods].map(([name,value],i)=>`<button class="pay-method" data-method="${i}">${name}
+        <strong>${cash(value)}</strong>${renderIcon('right')}</button>`).join('')||'<p>No transactions in this period.</p>'}
+      <small>${count(group.sessions,'session')} · ${statuses(group)}</small>
+      ${week>=0?'<small>'+cash(group.fees)+' in fees · '+cash(group.due)+' due</small>':''}
+    </section></div>`;
 }
 
-function calendar(r,selected,{cash}) {
-  const group = r.weeks[selected] ?? r;
-  const compact = new Intl.NumberFormat('en-IN',{notation:'compact',maximumFractionDigits:1});
-  const cell = n => n ? `<strong><span>${cash(n)}</span><abbr>${compact.format(Number(amount(n,r.currency)))}</abbr></strong>` : '–';
-  const weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun','Week'];
-  return `<section class="payment-block payment-calendar">
-    <div class="payment-heading"><h2>Payments by date</h2><span>Avg. ${cash(r.averageWeek)} / week</span></div>
-    <div class="payment-grid">${weekdays.map(d=>'<small>'+d+'</small>').join('')}</div>
-    ${r.weeks.map((w,i)=>`<button class="payment-grid" data-week="${i}" aria-pressed="${selected===i}"
-      aria-label="${w.label}, ${cash(w.received)} received, ${count(w.sessions,'session')}">
-      ${'<span></span>'.repeat(w.days[0].column)}
-      ${w.days.map(d=>`<span class="payment-day" title="${d.key} · ${cash(d.received)} received · ${count(d.sessions,'session')}">
-        <small>${d.number}</small>${cell(d.received)}</span>`).join('')}
-      <span class="payment-week" title="${w.label} · ${cash(w.received)}">${cell(w.received)}</span>
-    </button>`).join('')}
-    <div class="payment-heading" aria-live="polite"><strong>${group.label || r.title} · ${cash(group.received)} received</strong>
-      <span>${weekDetails(group,cash)}</span>${group===r?'':reset}</div>
-  </section>`;
+function calendar(r,selected,{cash,date},detail){
+  const days=r.weeks.flatMap(w=>w.days);
+  const peak=Math.max(1,...days.map(d=>Math.abs(d.received)));
+  const short=new Intl.NumberFormat('en-IN',{notation:'compact',maximumFractionDigits:1});
+  const cell=d=>{
+    const heat=d.received>0?Math.ceil(5*d.received/peak):0;
+    const value=cash(d.received);
+    const label=date(d.key)+' · '+value+' net received · '+count(d.sessions,'session');
+    return `<button class="pay-day" data-payday="${d.key}" aria-pressed="${d.key===selected}" data-heat="${heat}"
+      title="${label}" aria-label="${label}"><span>${d.number}</span>
+      ${d.received?'<strong>'+(value.length>9?short.format(Number(amount(d.received,r.currency))):value)+'</strong>':d.transactions?'<strong>'+cash(0)+'</strong>':d.sessions?'<small>—</small>':''}</button>`;
+  };
+  const picked=days.find(d=>d.key===selected);
+  const end=new Date(r.month+'-01T12:00');
+  end.setMonth(end.getMonth()+1,0);
+  const future=Array.from({length:end.getDate()-days.length},(_,i)=>
+    '<button class="pay-day" disabled>'+(days.length+i+1)+'</button>').join('');
+  return `<div class="payment-columns by-date"><section>
+    <div class="payment-heading"><h2>Receipts by date</h2><small>Net of refunds · ${r.currency}</small></div>
+    <div class="pay-grid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<small>'+d+'</small>').join('')}
+    ${'<span></span>'.repeat(days[0].column)}${days.map(cell).join('')}${future}</div></section>
+    <aside class="payment-side" aria-live="polite"><h2>${date(picked.key)}</h2>
+      <small>${cash(picked.received)} net received · ${count(picked.sessions,'session')}</small>${detail}</aside></div>`;
 }
 
-function balances(r,{cash,date}) {
+function balances(r,{cash,date},mode){
   return `<section class="payment-balances">
-    <div><h3>Outstanding balances</h3><small>As of ${date(r.through)}</small></div>
-    <div><small>${r.title.split(' ')[0]} sessions</small><strong class="amount-due">${cash(r.due)}</strong></div>
-    <div><small>Earlier sessions</small><strong class="amount-due">${cash(r.earlier)}</strong></div>
-  </section>
-  <small class="payment-reconciliation">Opening balance ${cash(r.opening)} + fees ${cash(r.fees)} − receipts ${cash(r.received)}
-    ${r.advance ? ' − prior advances '+cash(r.advance) : ''}
-    ${r.otherReceipts ? ' + receipts for upcoming or removed sessions '+cash(r.otherReceipts) : ''}
-    = ${cash(r.outstanding)} outstanding</small>`;
+    <div class="payment-heading"><h3>Outstanding balances</h3>
+    ${btn('data-mode="due" aria-expanded="'+(mode==='due')+'"',mode==='due'?'Close':'Review · '+cash(r.outstanding),mode==='due'?'close':'right')}</div>
+    <small>${cash(r.due)} from ${r.title} · ${cash(r.earlier)} from earlier sessions · As of ${date(r.through)}</small>
+    <details><summary>How the balance is calculated</summary>
+    Opening balance ${cash(r.opening)} + fees ${cash(r.fees)} − receipts ${cash(r.received)}
+    ${r.advance?' − prior advances '+cash(r.advance):''}
+    ${r.otherReceipts?' + receipts for upcoming or removed sessions '+cash(r.otherReceipts):''}
+    = ${cash(r.outstanding)} outstanding</details></section>`;
 }
 
-export function createPayments({ $, empty, notify, getData, saveOptions }) {
-  const panel = $('#payments'), content = $('#payment-summary'), currency = $('#payment-currency');
-  const choices = panel.querySelectorAll('[data-payment-layout]');
-  const download = $('[data-transfer="payments-pdf"]');
-  let month, previousCurrent, previousDefault, report, timer, selected = -1;
-
-  function render() {
-    if (panel.hidden || !report) return;
-    const labels = reportLabels(report);
-    const layout = getData().clientSettings.paymentLayout || 'overview';
-    for (const button of choices) button.setAttribute('aria-pressed',String(button.dataset.paymentLayout===layout));
-    const body = layout === 'calendar' ? calendar : overview;
-    content.innerHTML = summaryCards(report,labels) + body(report,selected,labels) + balances(report,labels);
+export function createPayments({ $, empty, escape, notify, getData, saveOptions, sessionDate, editBill, openClient, openAppointment }) {
+  const panel=$('#payments'),content=$('#payment-summary'),currency=$('#payment-currency');
+  const choices=panel.querySelectorAll('[data-payment-layout]');
+  const download=$('[data-transfer="payments-pdf"]');
+  let month,previousCurrent,previousDefault,report,timer,rows=[],names,week=-1,day;
+  let mode='',chosenMethod='',query='',filter='',page=0,expanded;
+  const layout=()=>getData().clientSettings.paymentLayout||'overview';
+  const name=s=>names.get(s.patient_id)||s.patient_id;
+  function reset(){
+    query=filter=mode=chosenMethod='';
+    page=0;
+    expanded=undefined;
+  }
+  function matches(row){
+    const s=row.session;
+    const text=[name(s),s.patient_id,s.day,sessionDate(s),row.status,...row.transactions.flatMap(t=>[method(t),t.day])].join(' ').toLowerCase();
+    return (!filter||row.status===filter)&&query.toLowerCase().trim().split(/\s+/).every(term=>text.includes(term));
+  }
+  function records(list,compact=false){
+    const {cash,date}=reportLabels(report);
+    const limit=compact?5:10;
+    const filtered=list.filter(matches);
+    if(!filtered.length)return '<p class="muted">'+(mode==='due'?'No outstanding balances.':compact?'No sessions or transactions on this day.':'No matching records.')+'</p>';
+    page=Math.min(page,Math.floor((filtered.length-1)/limit));
+    const start=page*limit;
+    const lines=filtered.slice(start,start+limit).map(row=>{
+      const {session:s,status,due,transactions}=row;
+      const active=s.id===expanded;
+      const value=mode==='due'?cash(due):mode==='missing'?'Set fee':cash(net(transactions));
+      const methods=[...new Set(transactions.map(method))].join(' · ');
+      const historical=report.through<localDay();
+      const label=compact?sessionDate(s):date(s.day);
+      const fields=`<span>${label}</span><strong>${escape(name(s))}</strong><span>${status}</span>
+        <span class="pay-via">${methods||'—'}</span><strong>${value}</strong>${renderIcon(active?'down':'right')}`;
+      return `<div class="pay-record"><button class="pay-row" data-expand="${s.id}" aria-expanded="${active}">${fields}</button>
+        ${active?`<div class="pay-detail">
+          <small>${sessionDate(s)} · ${s.bill?.fee==null?'Fee not set':'Fee '+cash(s.bill.fee)} · ${cash(row.paid)} received by ${date(report.through)}${due?' · '+cash(due)+' due':''}</small>
+          ${transactions.map(t=>`<div class="pay-entry">${date(t.day)} · ${method(t)} · ${t.refund?'Refund ':''}${cash(t.amount)}
+            ${!t.refund?btn('data-receipt="'+s.id+'-'+t.index+'"','Receipt PDF','download',true):''}</div>`).join('')}
+          <div class="pay-links">${btn('data-charge="'+s.id+'"',status==='Missing fee'?'Set fee':historical?'Review payments':due?'Record payment':'Edit payment','edit')}
+          ${btn('data-person="'+s.id+'"','Client','clients')}${s.cancelled?'':btn('data-visit="'+s.id+'"','Appointment','calendar')}</div>
+        </div>`:''}</div>`;
+    }).join('');
+    const pages=filtered.length>limit?`<div class="pay-links">${start?btn('data-page="-1"','Previous','left'):''}
+      ${start+1}–${Math.min(start+limit,filtered.length)} of ${filtered.length}
+      ${start+limit<filtered.length?btn('data-page="1"','Next','right'):''}</div>`:'';
+    return (compact?'':`<div class="pay-row pay-label"><span>Session</span><span>Client</span><span>Status</span>
+      <span class="pay-via">Method</span><span>${mode==='due'?'Due':mode==='missing'?'Fee':'Net received'}</span></div>`)+lines+pages;
+  }
+  function register(){
+    const statuses=['Paid','Partial','Unpaid','No charge','Missing fee','Advance','Removed'];
+    const options=statuses.map(s=>'<option '+(filter===s?'selected':'')+'>'+s+'</option>').join('');
+    return `<div class="payment-heading"><h2>Session payments</h2>
+      <input id="register-query" type="search" placeholder="Client, ID, date or method" aria-label="Search payments" value="${escape(query)}">
+      <select id="register-filter" aria-label="Payment status"><option value="">All statuses</option>${options}</select></div>
+      <small>Sessions and transactions in ${report.title} · Status as of ${reportLabels(report).date(report.through)}</small>
+      <div id="register-list" aria-live="polite">${records(rows.filter(r=>r.inMonth||r.transactions.length))}</div>`;
   }
 
-  function hide() {
+  function render(){
+    if(panel.hidden||!report)return;
+    const labels=reportLabels(report),type=layout();
+    for(const button of choices)button.setAttribute('aria-pressed',String(button.dataset.paymentLayout===type));
+    let body;
+    if(mode==='due')body=records(rows.filter(row=>row.due>0));
+    else if(mode==='missing')body='<h2>Missing fees</h2>'+records(rows.filter(row=>row.inMonth&&row.status==='Missing fee'));
+    else if(mode==='method'){
+      const group=report.weeks[week]??report;
+      const list=rows.map(row=>({...row,transactions:row.transactions.filter(t=>method(t)===chosenMethod&&
+        (!group.days||group.days.some(d=>d.key===t.day)))})).filter(row=>row.transactions.length);
+      body=`<div class="payment-heading"><h2>${chosenMethod} · ${group.label||report.title}</h2>
+        ${btn('data-mode="method"','Back to overview','left')}</div>${records(list)}`;
+    }else if(type==='calendar'){
+      const list=rows.map(row=>({...row,transactions:row.transactions.filter(t=>t.day===day)}))
+        .filter(row=>row.transactions.length||row.inMonth&&row.session.day===day);
+      body=calendar(report,day,labels,records(list,true));
+    }else body=type==='register'?register():overview(report,week,labels);
+    const balance=balances(report,labels,mode);
+    content.innerHTML=summary(report,labels,mode)+(mode==='due'?balance+body:body+balance);
+  }
+  function hide(){
     clearTimeout(timer);
-    report = null;
+    report=null;
+    rows=[];
+    names=null;
     content.replaceChildren();
   }
-
-  function show() {
-    if (panel.hidden) return;
+  function show(){
+    if(panel.hidden)return;
+    const scroll=panel.scrollTop;
     hide();
-    const data = getData(), settings = data.clientSettings;
-    const hidden = settings.privacy === 'on';
-    for (const el of panel.querySelectorAll('.payment-period,.client-actions')) el.hidden = hidden;
-    download.disabled = hidden;
-    if (hidden) {
-      $('#payment-range').textContent = 'Privacy mode';
-      content.innerHTML = empty('hidden','Payments hidden','Use the eye in the top bar to show payment details.');
+    const data=getData(),settings=data.clientSettings;
+    const hidden=settings.privacy==='on';
+    for(const el of panel.querySelectorAll('.payment-navigation,.client-actions'))el.hidden=hidden;
+    download.disabled=hidden;
+    if(hidden){
+      reset();
+      $('#payment-range').textContent='Privacy mode';
+      content.innerHTML=empty('hidden','Payments hidden','Use the eye in the top bar to show payment details.');
       return;
     }
-    const now = new Date(), current = localDay(now).slice(0,7);
-    if (!month || month > current || (month===previousCurrent && month!==current)) {
-      month = current;
-      selected = -1;
+    const now=new Date(),current=localDay(now).slice(0,7);
+    if(!month||month>current||(month===previousCurrent&&month!==current)){
+      month=current;
+      week=-1;
+      day=undefined;
+      reset();
     }
-    previousCurrent = current;
-    const codes = new Set([settings.currency]);
-    for (const s of data.appointments) if (s.bill) codes.add(s.bill.currency);
-    const code = previousDefault === settings.currency && codes.has(currency.value) ? currency.value : settings.currency;
-    previousDefault = settings.currency;
+    previousCurrent=current;
+    const codes=new Set([settings.currency]);
+    for(const s of data.appointments)if(s.bill)codes.add(s.bill.currency);
+    const code=previousDefault===settings.currency&&codes.has(currency.value)?currency.value:settings.currency;
+    previousDefault=settings.currency;
     currency.replaceChildren(...Array.from(codes,c=>new Option(c,c)));
-    currency.value = code;
-    currency.hidden = codes.size===1;
-    report = paymentReport(data,month,code,now);
-    $('#payment-range').textContent = reportLabels(report).range+' · '+code;
-    $('#payment-month').textContent = report.title;
-    $('#payment-current').disabled = $('#payment-next').disabled = month===current;
-    $('#payment-prev').disabled = month==='0001-01';
+    currency.value=code;
+    currency.hidden=codes.size===1;
+    names=new Map(data.patients.map(c=>[c.id,c.name]));
+    report=paymentReport(data,month,code,now,rows);
+    const last=row=>row.transactions.reduce((key,t)=>t.day>key?t.day:key,row.inMonth||!row.transactions.length?row.session.day:'');
+    rows.sort((a,b)=>last(b).localeCompare(last(a))||b.session.start.localeCompare(a.session.start));
+    const days=report.weeks.flatMap(w=>w.days);
+    if(!days.some(d=>d.key===day))day=days.findLast(d=>d.sessions||d.transactions)?.key??report.through;
+    $('#payment-range').textContent=reportLabels(report).range+' · '+code;
+    $('#payment-month').textContent=report.title;
+    $('#payment-current').disabled=$('#payment-next').disabled=month===current;
+    $('#payment-prev').disabled=month==='0001-01';
     render();
-    timer = setTimeout(show,report.refreshAt-Date.now()+100);
+    panel.scrollTop=scroll;
+    timer=setTimeout(show,Math.max(100,report.refreshAt-Date.now()+100));
   }
-
-  function changeMonth(next) {
-    month = next;
-    selected = -1;
+  function changeMonth(next){
+    month=next;
+    week=-1;
+    reset();
     show();
   }
-  $('#payment-prev').onclick = ()=>changeMonth(shiftMonth(month,-1));
-  $('#payment-next').onclick = ()=>changeMonth(shiftMonth(month,1));
-  $('#payment-current').onclick = ()=>changeMonth(undefined);
-  currency.onchange = show;
-  for (const button of choices) button.onclick = async ()=>{
-    try { await saveOptions({paymentLayout:button.dataset.paymentLayout}); render(); }
-    catch (error) { notify(error.message); }
+  $('#payment-prev').onclick=()=>changeMonth(shiftMonth(month,-1));
+  $('#payment-next').onclick=()=>changeMonth(shiftMonth(month,1));
+  $('#payment-current').onclick=()=>changeMonth(undefined);
+  currency.onchange=()=>{reset();week=-1;day=undefined;show();};
+  for(const button of choices)button.onclick=async()=>{
+    try{
+      await saveOptions({paymentLayout:button.dataset.paymentLayout});
+      reset();
+      render();
+    }catch(error){notify(error.message);}
   };
-  content.onclick = event=>{
-    const button = event.target.closest('[data-week]');
-    if (!button) return;
-    const index = Number(button.dataset.week);
-    const focus = index===-1 ? selected : index;
-    selected = selected===index ? -1 : index;
+  function updateRegister(){
+    page=0;
+    expanded=undefined;
+    $('#register-list').innerHTML=records(rows.filter(r=>r.inMonth||r.transactions.length));
+  }
+  content.oninput=e=>{
+    if(e.target.id==='register-query'){query=e.target.value;updateRegister();}
+  };
+  content.onchange=e=>{
+    if(e.target.id==='register-filter'){filter=e.target.value;updateRegister();}
+  };
+  content.onclick=event=>{
+    const b=event.target.closest('button');
+    if(!b||!report)return;
+    const d=b.dataset;
+    if(d.receipt)return; // The shared transfer handler needs the original receipt index.
+    if(d.charge)return editBill(Number(d.charge));
+    if(d.person||d.visit){
+      const s=rows.find(r=>r.session.id===Number(d.person||d.visit))?.session;
+      if(s)return d.person?openClient(s.patient_id):openAppointment(s);
+      return;
+    }
+    if(d.expand)expanded=expanded===Number(d.expand)?undefined:Number(d.expand);
+    else if(d.page){page+=Number(d.page);expanded=undefined;}
+    else if(d.mode){
+      const next=mode===d.mode?'':d.mode;
+      reset();
+      mode=next;
+    }else if(d.payday){day=d.payday;page=0;expanded=undefined;}
+    else if(d.week)week=week===Number(d.week)?-1:Number(d.week);
+    else if(d.method){
+      reset();
+      mode='method';
+      chosenMethod=[...(report.weeks[week]??report).methods.keys()][Number(d.method)];
+    }else return;
+    const [key,value]=Object.entries(d)[0];
     render();
-    content.querySelector('[data-week="'+focus+'"]')?.focus({preventScroll:true});
+    const target=content.querySelector('[data-'+key+'="'+CSS.escape(value)+'"]');
+    target?.focus({preventScroll:true});
+    if(d.expand)target?.nextElementSibling?.scrollIntoView({block:'nearest'});
   };
-  return { show, hide, selection:()=>({month,currency:report.currency,title:report.title}) };
+  return {show,hide,selection:()=>({month,currency:report.currency,title:report.title})};
 }

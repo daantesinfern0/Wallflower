@@ -89,8 +89,19 @@ const practice = createPractice({ $, api, byClient, escape, submitDialog, showFo
   async changed(id){await reloadData();if(view==='clients') clients.show(id);else if(view==='notes') renderHistory();} });
 const clients = createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate,
-  planEvery:()=>notifications.planEvery(),prepare:id=>pro.prepare(byAppointment(id)) });
-const payments = createPayments({ $, empty, notify, getData: () => data, saveOptions });
+  planEvery:()=>notifications.planEvery(),prepare:id=>pro.prepare(byAppointment(id)),
+  billingChanged:()=>{if(view==='payments')payments.show();} });
+const payments = createPayments({ $, empty, escape, notify, getData: () => data, saveOptions, sessionDate,
+  editBill:id=>clients.reviewBill(id),openClient:id=>navigate('clients',id),
+  async openAppointment(s){
+    await navigate('calendar');
+    if(view!=='calendar')return;
+    studio.change('agenda','on');
+    $('#search').value='';
+    selectDay(s.day);
+    revealAppointment(s.id);
+  }
+});
 const notifications = createNotifications({ $, escape, api, money, getData:()=>data, notify,
   open:openReminder, isOpen:()=>workspaceOpen && !locking, isPrivate:()=>data.clientSettings.privacy==='on' });
 

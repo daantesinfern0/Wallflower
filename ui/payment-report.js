@@ -43,7 +43,8 @@ function addSession(group, fee, paid) {
   else group.unpaid++;
 }
 
-export function paymentReport({ appointments, clientSettings }, month, currency, now = new Date()) {
+// Only the unlocked Payments view requests individual rows. Statements stay aggregate-only.
+export function paymentReport({ appointments, clientSettings }, month, currency, now = new Date(), rows) {
   const today = localDay(now);
   if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
       month < '0001-01' || month > today.slice(0,7) || !currencies.includes(currency)) {
@@ -63,7 +64,7 @@ export function paymentReport({ appointments, clientSettings }, month, currency,
     const key = month+'-'+pad(i+1);
     if (!i || (i+offset)%7 === 0) weeks.push({ ...totals(), first:i+1, days:[] });
     const week = weeks.at(-1);
-    const day = { number:i+1, key, received:0, sessions:0, column:(i+offset)%7 };
+    const day = { number:i+1, key, received:0, transactions:0, sessions:0, column:(i+offset)%7 };
     week.days.push(day);
     week.label = (week.first === i+1 ? '' : week.first+'–') + (i+1)+' '+short;
     days.push(day);
@@ -79,7 +80,8 @@ export function paymentReport({ appointments, clientSettings }, month, currency,
     const completed = !s.cancelled && s.day <= through && ends <= now;
     if (completed && s.day >= previous+'-01' && s.day <= priorThrough) report.priorSessions++;
     let paid = 0, prepaid = 0;
-    for (const p of s.bill?.payments ?? []) {
+    const transactions=rows?[]:null;
+    for (const [index,p] of (s.bill?.payments ?? []).entries()) {
       if (p.day > through) continue;
       paid += p.amount;
       if (p.day < start) {
@@ -88,9 +90,22 @@ export function paymentReport({ appointments, clientSettings }, month, currency,
         continue;
       }
       addReceipt(report,p);
+      transactions?.push({...p,index});
       addReceipt(weekFor(p.day),p);
-      days[Number(p.day.slice(-2))-1].received += p.amount;
+      const day=days[Number(p.day.slice(-2))-1];
+      day.received+=p.amount;
+      day.transactions++;
       if (!completed) report.otherReceipts += p.amount;
+    }
+    if (rows) {
+      const fee=s.bill?.fee;
+      const due=completed && fee!=null ? fee-paid : 0;
+      const inMonth=completed && s.day>=start;
+      if(inMonth || transactions.length || due>0){
+        const status=s.cancelled?'Removed':!completed?'Advance':fee==null?'Missing fee':
+          !fee?'No charge':!due?'Paid':paid?'Partial':'Unpaid';
+        rows.push({session:s,transactions,inMonth,paid,due,status});
+      }
     }
     if (!completed) continue;
     const fee = s.bill?.fee;

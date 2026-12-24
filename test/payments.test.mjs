@@ -12,6 +12,31 @@ const report = (appointments,month,currency='INR',now='2026-12-16T11:00') =>
   paymentReport(data(appointments),month,currency,new Date(now));
 const sum = (rows,field) => rows.reduce((total,row)=>total+row[field],0);
 
+test('register, daily receipts, refunds and outstanding rows reconcile to the same statement',()=>{
+  const appointments=[
+    session('2026-11-30',8000,[payment('2026-11-30',1000),payment('2026-12-02',2000)]),
+    session('2026-12-02',7000,[payment('2026-11-25',7000),{...payment('2026-12-02',-2000),refund:true}]),
+    session('2026-12-03',null),
+    session('2026-12-07',1500,[payment('2026-12-08',1500)]),
+    session('2026-12-18',9000,[payment('2026-12-12',3000)]),
+    session('2026-12-04',2000,[payment('2026-12-22',2000)]),
+    session('2026-12-05',5000,[payment('2026-12-05',5000)],'USD')
+  ];
+  const rows=[];
+  const r=paymentReport(data(appointments),'2026-12','INR',new Date('2026-12-16T11:00'),rows);
+  assert.deepEqual(r,report(appointments,'2026-12'));
+  assert.deepEqual(rows.map(a=>a.status),['Partial','Partial','Missing fee','Paid','Advance','Unpaid']);
+  assert.equal(rows[0].transactions[0].index,1);
+  assert.equal(rows[1].transactions[0].refund,true);
+  assert.equal(sum(rows,'due'),r.outstanding);
+  assert.equal(r.weeks[0].days[1].received,0);
+  assert.equal(r.weeks[0].days[1].transactions,2);
+  const payments=rows.flatMap(row=>row.transactions);
+  assert.equal(sum(payments,'amount'),r.received);
+  for(const d of r.weeks.flatMap(w=>w.days))
+    assert.equal(sum(payments.filter(p=>p.day===d.key),'amount'),d.received);
+});
+
 test('a late instalment settles earlier dues without changing the earlier statement',()=>{
   const records = [
     session('2026-10-31',10000,[payment('2026-10-31',2500),payment('2026-11-02',7500,'Cash')]),
@@ -135,6 +160,8 @@ test('billing edits, moves, removal, privacy and restored layouts agree across r
   assert.throws(()=>db.saveClientSettings({paymentLayout:'invalid'}));
   db.restore(saved);
   assert.equal(db.snapshot().clientSettings.paymentLayout,'calendar');
+  db.saveClientSettings({paymentLayout:'register'});
+  assert.equal(db.snapshot().clientSettings.paymentLayout,'register');
   assert.equal(db.snapshot().clientSettings.layout,'cards');
   assert.equal(read().received,5000);
 });

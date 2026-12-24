@@ -137,7 +137,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
       putPreference.run('discreet',discreet);
     }
     if (paymentLayout !== undefined) {
-      if (!['overview','calendar'].includes(paymentLayout)) throw new Error('Invalid payment layout.');
+      if (!['overview','calendar','register'].includes(paymentLayout)) throw new Error('Invalid payment layout.');
       putPreference.run('paymentLayout',paymentLayout);
     }
     if (layout !== undefined) {
