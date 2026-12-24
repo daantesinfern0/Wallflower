@@ -11,6 +11,10 @@ export function safetyControls({$,api,escape,notify,showFormError,submitDialog,f
     const {enabled,desktop,busy,success,verified,next,count,failure,retention,folder}=state;
     $('#bin-days').value=retention;
     $('#backup-health').hidden=!desktop;
+    const summary=$('#quick-backup');
+    summary.classList.toggle('danger',!!failure);
+    summary.textContent=failure?'Automatic backup failed':busy?'Checking…':verified?'Verified '+time(verified):
+      desktop?(enabled?'Awaiting verification':'Automatic backups off'):'Backup and restore';
     $('#backup-state').textContent=busy?'Checking workspace data…':enabled?'Automatic backups on':'Automatic backups off';
     $('#backup-folder').textContent=folder?
       folder+' · '+({1:'Hourly',24:'Daily',168:'Weekly'})[state.options.interval]+' · Keep '+state.options.daily+' daily, '+state.options.weekly+' weekly and '+state.options.monthly+' monthly':

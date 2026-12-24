@@ -74,6 +74,7 @@ let savedRevision = 0;
 let saveInFlight;
 let changingView = false;
 let settingsQueue = Promise.resolve();
+let preferenceRevision = 0;
 let draggedAppointment;
 let movingAppointment = false;
 let security;
@@ -1221,12 +1222,14 @@ function showPrivacy() {
   button.title = hidden ? 'Show contact and payment details' : 'Hide contact and payment details';
   button.setAttribute('aria-label',button.title);
   settings.elements.privacy.checked = hidden;
+  studio.sync();
   if (hidden) $('#client-search').value = '';
   if (view === 'clients') clients.show();
   if (view === 'payments') payments.show();
 }
 async function togglePrivacy(hidden) {
   $('#privacy').disabled = settings.elements.privacy.disabled = true;
+  studio.sync();
   try { await saveOptions({privacy:hidden?'on':'off'}); }
   catch(error) { notify(error.message); }
   finally {
@@ -1234,6 +1237,7 @@ async function togglePrivacy(hidden) {
     notifications.render();
     notifications.changed();
     $('#privacy').disabled = settings.elements.privacy.disabled = false;
+    studio.sync();
   }
 }
 $('#privacy').onclick = () => togglePrivacy(data.clientSettings.privacy !== 'on');
@@ -1254,6 +1258,7 @@ function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendar
   settings.elements.font.value = isFont(font) ? font : defaultFont;
   settings.elements.calendarTasks.checked = calendarTasks === 'on';
   applyPreferences(theme, accent);
+  studio.sync();
 }
 
 settings.addEventListener('change', async event => {
@@ -1279,15 +1284,18 @@ settings.addEventListener('change', async event => {
   const accent = settings.elements.accent.value;
   const font = settings.elements.font.value;
   const calendarTasks = settings.elements.calendarTasks.checked ? 'on' : 'off';
+  const revision=++preferenceRevision;
   applyPreferences(theme, accent);
+  studio.sync();
   $('#settings-status').textContent = 'Saving…';
   settingsQueue = settingsQueue.then(async () => {
     try {
       const preferences = { theme, accent, calendarTasks, font };
       await api('preferences', 'PUT', {...preferences,workspace});
       data.preferences = {...preferences,workspace:JSON.stringify(workspace)};
-      $('#settings-status').textContent = 'Preferences saved on this computer.';
+      if(revision===preferenceRevision)$('#settings-status').textContent = 'Saved locally';
     } catch (error) {
+      if(revision!==preferenceRevision)return;
       loadAppearance(data.preferences);
       $('#settings-status').textContent = 'Could not save. ' + error.message;
       notify('Could not save preferences. ' + error.message,()=>{

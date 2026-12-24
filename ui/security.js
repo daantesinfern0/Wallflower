@@ -149,6 +149,7 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
       else field.value=options[field.name];
     }
     for (const label of controls.querySelectorAll('.native-control')) label.hidden=!native;
+    controls.dispatchEvent(new Event('protection-render'));
     $('#desktop-help').hidden=!native;
     $('#manage-hello').hidden=!native || !enrolled;
     $('#manage-hello').textContent=enrolled?'Disable Windows Hello':'Enable Windows Hello';
@@ -169,7 +170,7 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
     try {
       setStatus(await api('protection','PUT',{idle:+idle.value,clipboard:+clipboard.value,minimize:minimize.checked,capture:capture.checked}));
       notify('Protection settings saved.');
-    } catch(e) {error.textContent=e.message;error.hidden=false;}
+    } catch(e) {error.textContent=e.message;error.hidden=false;notify(e.message);}
     finally {controls.inert=false;render();}
   };
   function toggle() {

@@ -1,19 +1,37 @@
-import { defaults, accents, options } from './preferences.js';
-import { fontPairs } from './fonts.js';
+import { defaults, accents, options, sections } from './preferences.js';
+import { fontPairs, defaultFont } from './fonts.js';
 import { renderIcon } from './icons.js';
 
 const categories = [
-  ['General','rows'],['Appearance','flower'],['Therapist profile','clients'],['Calendar','calendar'],
-  ['Notes','notes'],['Payments','payments'],['Notifications','bell'],['Accessibility','list'],
-  ['Privacy','eye'],['Security','shield'],['Backup & recovery','download'],['Storage','folder'],['About','check']
+  ['Quick settings','cards'],['General','rows','Workspace'],['Appearance','flower'],['Therapist profile','clients'],
+  ['Accessibility','list'],['Keyboard shortcuts','enter'],['Calendar','calendar','Daily work'],['Notes','notes'],
+  ['Payments','payments'],['Notifications','bell'],['Privacy','eye','Privacy & data'],['Security','shield'],
+  ['Backup & recovery','download'],['Storage','folder'],['About','check','Application']
 ];
-const shortcuts = [
-  ['Ctrl+K','Search workspace'],['Ctrl+F','Search current section'],['Ctrl+N','New appointment'],
-  ['Ctrl+Shift+N','New client'],['Ctrl+T','New daily task'],['Ctrl+S','Save note or task'],
-  ['Ctrl+,','Settings'],['Ctrl+1–7','Switch sections in sidebar order'],['Ctrl+Shift+F','Toggle client panel'],
-  ['Ctrl+L','Lock workspace'],['Ctrl+Shift+H','Hide workspace'],['Ctrl++ / − / 0','Increase, decrease or reset text size'],
-  ['Esc','Close dialog or show client panel'],['F1','Keyboard shortcuts']
-];
+const shortcuts = {
+  'Workspace':[
+    ['Ctrl+K','Search workspace'],['Ctrl+F','Search the current section'],['Ctrl+,','Open Settings'],
+    ['F1','Show keyboard shortcuts'],['Ctrl+L','Lock workspace'],['Ctrl+Shift+H','Hide or reveal workspace'],
+    ['Ctrl++ or Ctrl+=','Increase interface text size'],['Ctrl+-','Decrease interface text size'],['Ctrl+0','Reset interface text size']
+  ],
+  'Go to':sections.map((name,i)=>['Ctrl+'+(i+1),name[0].toUpperCase()+name.slice(1)]),
+  'Calendar and clients':[
+    ['Ctrl+N','New appointment'],['Ctrl+Shift+N','New client'],['↑ / ↓','Move between clients in the list'],
+    ['Shift + drag','Move or resize in one-minute steps in Week view'],['Esc','Cancel an appointment drag'],
+    ['Tab','Enter the completed tasks preview from a day'],['Esc','Close the task preview']
+  ],
+  'Notes and treatment plans':[
+    ['Ctrl+S','Save note or treatment plan'],['Ctrl+Shift+F','Toggle the client panel'],['Esc','Dismiss note tools or show the client panel'],
+    ['Ctrl+B','Toggle bold'],['Ctrl+Z','Undo'],['Ctrl+Y or Ctrl+Shift+Z','Redo']
+  ],
+  'Tasks':[['Ctrl+T','New daily task'],['Enter or Ctrl+S','Save the task being edited'],['↑ / ↓','Reorder a task with its drag handle focused']],
+  'Search and dialogs':[['↑ / ↓','Move through search results'],['Enter','Open the selected result'],['Esc','Dismiss a menu or dialog, or clear search highlights'],
+    ['Enter','Save the default session fee in Payments settings']]
+};
+function shortcutList(){
+  return Object.entries(shortcuts).map(([title,items])=>`<section class="keys-group"><h3>${title}</h3>${items.map(([keys,label])=>
+    `<div class="key-row"><span>${label}</span><kbd>${keys}</kbd></div>`).join('')}</section>`).join('');
+}
 const cap = s=>s[0].toUpperCase()+s.slice(1);
 const select = (key,label,names=options[key].map(cap)) =>
   `<label class="pref-row">${label}<select name="${key}">${options[key].map((v,i)=>`<option value="${v}">${names[i]}</option>`).join('')}</select></label>`;
@@ -41,53 +59,199 @@ export function setupStudio($,save) {
   add('Accessibility','Reading and navigation',range('scale','Interface text')+toggle('contrast','High contrast')+
     toggle('motion','Reduce motion')+'<button class="quiet" type="button" id="show-keys">Keyboard shortcuts</button>');
   add('About','Wallflower','<p class="brand"><span class="flower" aria-hidden="true"></span>wallflower</p><p>Version 0.1.0 · Offline desktop workspace</p><p class="muted">Typeface families are bundled under the SIL Open Font License. Licence files are included in the fonts folder.</p>');
-  form.append($('#settings-status'));
-  form.insertAdjacentHTML('beforeend',`<div class="type-sample"><h2>Session notes</h2><p>Taking a short walk after work made it easier to settle into the evening.</p><strong>${renderIcon('pin')} Treatment Plan</strong></div>`);
-  const blocks=[...document.querySelectorAll('#settings-form > fieldset, .settings-panel > .security-settings')];
-  nav.innerHTML=categories.map(([name,icon])=>`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
-  const keywords={Security:'clipboard capture password recovery key Windows Hello',Appearance:'font color accent typography dark warm navigation compact labels sidebar polished monochrome black white amoled light text size '+fontPairs.map(p=>p.heading+' '+p.body).join(' '),
-    Calendar:'duration buffer blocked hours week',Notes:'templates versions line spacing',Accessibility:'zoom keyboard shortcuts contrast reduce motion',
-    General:'date format launch startup',Storage:'disk space size files attachments resources deleted restore recycle bin',Notifications:'reminders quiet hours'};
-  const entries=()=>categories.map(([name])=>{
-    const labels=blocks.filter(b=>b.dataset.group===name)
-      .flatMap(b=>[...b.querySelectorAll('legend,h2,label,button,option')])
-      .filter(n=>!n.closest('#space-report'))
-      .map(n=>n.querySelector('select') ? n.firstChild?.textContent.trim() : n.textContent.trim())
-      .filter(Boolean);
-    return {name,labels:[...new Set(labels)],text:[name,keywords[name],...labels].join(' ')};
-  });
-  function show(name,reset=true){
-    if(reset){find.value='';for(const b of nav.children)b.hidden=false; $('#settings-match').textContent='';}
-    for(const b of nav.children) b.setAttribute('aria-current',b.dataset.category===name?'page':'false');
-    for(const b of blocks) b.hidden=b.dataset.group!==name;
-    $('.type-sample').hidden=!['Notes','Appearance','Accessibility'].includes(name);
+  const quick=$('#quick-settings'), results=$('#settings-results'), protection=$('#protection-form');
+  const reset=$('#reset-appearance'), sample=document.createElement('div');
+  sample.className='type-sample';
+  sample.innerHTML='<h2>Session notes</h2><p>Review progress and next steps.</p>';
+  form.append(sample);
+  const keyboard=document.createElement('section');
+  keyboard.dataset.group='Keyboard shortcuts';
+  keyboard.innerHTML='<p class="muted">Press F1 in the workspace to open this list.</p>'+shortcutList();
+  quick.after(keyboard);
+  const blocks=[quick,keyboard,...document.querySelectorAll('#settings-form > fieldset, .settings-panel > .security-settings')];
+  nav.innerHTML=categories.map(([name,icon,group])=>
+    (group?'<h3>'+group+'</h3>':'')+`<button type="button" data-category="${name}">${renderIcon(icon)}${name}</button>`).join('');
+  const appearance={theme:root.dataset.theme,accent:root.dataset.accent,font:defaultFont,
+    navigation:defaults.navigation,density:defaults.density,size:defaults.size};
+  const singleResets=new Map();
+  function restore(keys){
+    for(const key of keys){
+      form.elements[key].value=appearance[key];
+      if(Object.hasOwn(defaults,key))prefs[key]=appearance[key];
+    }
+    paint();
+    save();
+  }
+  for(const key of Object.keys(appearance)){
+    const input=form.querySelector('[name="'+key+'"]'), button=document.createElement('button');
+    const row=input.closest('.pref-row');
+    const label=row?row.firstChild.textContent:input.closest('fieldset').querySelector('legend').textContent;
+    button.type='button';
+    button.className='setting-reset quiet compact';
+    button.textContent='Reset';
+    button.setAttribute('aria-label','Reset '+label);
+    button.onclick=()=>restore([key]);
+    if(row)row.after(button);
+    else input.closest('fieldset').querySelector('legend').append(button);
+    singleResets.set(key,button);
+  }
+  reset.onclick=()=>restore(Object.keys(appearance));
+  const quickFields=[...quick.querySelectorAll('[data-quick]')];
+  for(const field of quickFields){
+    const key=field.dataset.quick;
+    if(key==='theme')for(const radio of form.elements.theme)field.add(new Option(radio.parentElement.textContent.trim(),radio.value));
+    if(key==='idle')for(const o of protection.elements.idle.options)field.add(o.cloneNode(true));
+    field.onchange=()=>{
+      if(key==='idle'){
+        protection.elements.idle.value=field.value;
+        protection.dispatchEvent(new Event('change',{bubbles:true}));
+      }else if(key==='theme'){
+        form.elements.theme.value=field.value;
+        save();
+      }else{
+        const source=form.elements[key];
+        source.checked=field.checked;
+        source.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      sync();
+    };
+  }
+  function sync(){
+    for(const field of quickFields){
+      const key=field.dataset.quick;
+      const source=key==='idle'?protection.elements.idle:form.elements[key];
+      if(field.type==='checkbox')field.checked=source.checked;
+      else field.value=source.value;
+      field.disabled=key==='idle'?protection.inert:!!source.disabled;
+    }
+    const mono=form.elements.theme.value==='mono';
+    for(const radio of form.elements.accent)radio.disabled=mono;
+    $('#quick-look').textContent=(mono?'Monochrome':cap(form.elements.accent.value||appearance.accent))+' · '+form.elements.navigation.selectedOptions[0].text;
+    for(const [key,b] of singleResets)b.hidden=form.elements[key].value===String(appearance[key])||(mono&&key==='accent');
+    reset.hidden=$('#settings-title').textContent!=='Appearance'||[...singleResets.values()].every(b=>b.hidden);
+  }
+  protection.addEventListener('protection-render',sync);
+  quick.onclick=e=>{
+    const b=e.target.closest('[data-open]');
+    if(b)show(b.dataset.open);
+  };
+  const aliases={
+    idle:'auto lock timeout inactivity',clipboard:'clipboard copy',scale:'zoom',theme:'dark warm polished monochrome black white amoled light system',
+    navigation:'sidebar labels compact',font:'typography typeface',startup:'launch',dateStyle:'date format',
+    calendarTasks:'completed tasks',privacy:'privacy mode',capture:'screenshots',quiet:'quiet hours',
+    'hours':'duration buffer blocked hours week','bin-days':'recycle bin deleted trash retention',
+    'space-refresh':'disk space storage usage attachments files resources','manage-notes':'default templates',
+    'show-keys':'keyboard shortcuts',size:'writing font size',spacing:'line height',accent:'colour color'
+  };
+  function index(){
+    const records=[];
+    for(const block of blocks){
+      const name=block.dataset.group;
+      if(block===quick)continue;
+      for(const node of block.querySelectorAll('legend,h2,.key-row,label,button,select,input,summary')){
+        if(node.closest('#space-report,.setting-reset')||node.hidden||node.closest('.native-control[hidden]'))continue;
+        if(node.matches('input,select')&&node.closest('label'))continue;
+        const control=node.querySelector('input,select')||node;
+        const key=control.name||control.id;
+        const label=node.matches('.key-row')?node.firstChild.textContent+' · '+node.lastChild.textContent:
+          [...node.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim()||node.getAttribute('aria-label');
+        if(!label)continue;
+        const extra=control.options?[...control.options].map(o=>o.text).join(' '):'';
+        const words=[label,aliases[key],extra,node.matches('.key-row')?node.closest('section').querySelector('h3').textContent:''].join(' ').toLowerCase();
+        records.push({name,label,node,words});
+      }
+    }
+    return records;
+  }
+  const entries=()=>{
+    const records=index();
+    return categories.map(([name])=>{
+      const rows=records.filter(r=>r.name===name);
+      return {name,labels:[...new Set(rows.map(r=>r.label))],text:[name,...rows.map(r=>r.words)].join(' ')};
+    });
+  };
+  function show(name){
+    find.value='';
+    nav.hidden=false;
+    results.hidden=true;
+    results.replaceChildren();
+    $('#settings-match').textContent='';
+    for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.category===name?'page':'false');
+    for(const b of blocks)b.hidden=b.dataset.group!==name;
+    sample.hidden=!['Notes','Appearance','Accessibility'].includes(name);
+    if(name==='Appearance')form.elements.font.after(sample);
+    else form.append(sample);
     $('#settings-title').textContent=name;
     $('#settings-status').textContent='';
     $('.settings-panel').scrollTop=0;
+    $('.settings-panel .setting-match')?.classList.remove('setting-match');
+    sync();
     nav.dispatchEvent(new Event('categorychange'));
   }
   nav.onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.category);};
   find.oninput=()=>{
-    const words=find.value.toLowerCase().trim().split(/\s+/);
-    const hits=entries().filter(e=>words.every(w=>e.text.toLowerCase().includes(w)));
-    for(const b of nav.children)b.hidden=!hits.some(h=>h.name===b.dataset.category);
-    $('#settings-match').textContent=hits.length?'':'No matching settings';
-    if(hits.length && find.value.trim())show(hits[0].name,false);
+    const query=find.value.toLowerCase().trim().replace(/\s*\+\s*/g,'+');
+    nav.hidden=!!query;
+    results.hidden=!query;
+    results.replaceChildren();
+    $('#settings-match').textContent='';
+    if(!query)return;
+    const terms=query.split(/\s+/);
+    const match=text=>terms.every(w=>text.toLowerCase().includes(w));
+    const rank=r=>r.label.toLowerCase()===query?0:r.label.toLowerCase().includes(query)?1:match(r.words)?2:3;
+    const rows=index().filter(r=>match(r.name+' '+r.words)&&!match(r.name)).sort((a,b)=>rank(a)-rank(b));
+    for(const [name] of categories)if(match(name))rows.unshift({name,label:name});
+    const seen=new Set();
+    for(const {name,label,node} of rows){
+      if(seen.has(name+label))continue;
+      seen.add(name+label);
+      const b=document.createElement('button');
+      b.textContent=label;
+      if(name!==label){
+        const sub=document.createElement('small');
+        sub.textContent=name;
+        b.append(sub);
+      }
+      b.onclick=()=>{
+        show(name);
+        const target=node||blocks.find(block=>block.dataset.group===name);
+        const details=target.closest('details');
+        if(details)details.open=true;
+        const visible=target.getClientRects().length?target:target.closest('[data-group]');
+        visible.classList.add('setting-match');
+        const focus=visible.querySelector('select,input:enabled,button:enabled')||visible;
+        if(focus.tabIndex<0)focus.tabIndex=-1;
+        focus.focus({preventScroll:true});
+        visible.scrollIntoView({block:'nearest'});
+      };
+      results.append(b);
+    }
+    $('#settings-match').textContent=seen.size?'':'No matching settings';
   };
   find.onkeydown=e=>{
-    if(e.key==='Enter' || e.key==='ArrowDown'){
+    if(e.key==='Escape'){find.value='';find.oninput();e.preventDefault();}
+    if(e.key==='Enter'||e.key==='ArrowDown'){
       e.preventDefault();
-      nav.querySelector('button:not([hidden])')?.focus();
+      const b=(results.hidden?nav:results).querySelector('button');
+      if(e.key==='Enter')b?.click();else b?.focus();
     }
+  };
+  for(const list of [nav,results])list.onkeydown=e=>{
+    if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+    e.preventDefault();
+    const buttons=[...list.querySelectorAll('button')];
+    const next=buttons.indexOf(e.target)+(e.key==='ArrowUp'?-1:1);
+    (next<0?find:buttons[next])?.focus();
   };
   const help=document.createElement('dialog');
   help.id='key-help';
   help.setAttribute('aria-label','Keyboard shortcuts');
   help.innerHTML='<form method="dialog"><header class="dialog-heading"><h2>Keyboard shortcuts</h2><button class="quiet">Close</button></header>'+
-    shortcuts.map(([keys,label])=>`<div class="pref-row">${label}<kbd>${keys}</kbd></div>`).join('')+'</form>';
+    shortcutList()+'</form>';
   document.body.append(help);
-  $('#show-keys').onclick=()=>help.showModal();
+  $('#show-keys').onclick=()=>show('Keyboard shortcuts');
   function paint(){
+    sync();
     for(const key of ['navigation','density','width','motion','contrast','tips']) root.dataset[key]=prefs[key];
     const expanded=prefs.clientPanel==='on' && $('#note-reference').hidden;
     $('#client-panel').hidden=!expanded;
@@ -140,8 +304,8 @@ export function setupStudio($,save) {
   });
   $('#client-sort').addEventListener('change',event=>change('clientOrder',event.target.value));
   setupHints();
-  show('Appearance');
-  return {show,entries,prefs,change,load,help,paint};
+  show('Quick settings');
+  return {show,entries,prefs,change,load,help,paint,sync};
 }
 
 function setupHints(){

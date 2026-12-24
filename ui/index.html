@@ -269,11 +269,29 @@
     <main id="settings" class="view" hidden>
       <aside class="settings-menu"><h2>Settings</h2>
         <label class="search"><span data-icon="search"></span><input id="settings-find" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off"></label>
+        <div id="settings-results" hidden></div>
         <nav aria-label="Settings categories"></nav>
         <p class="muted" role="status" id="settings-match"></p>
       </aside>
       <section class="panel settings-panel">
-        <header class="section-header"><div><h1 id="settings-title">Appearance</h1></div></header>
+        <header class="section-header"><h1 id="settings-title">Quick settings</h1>
+          <span id="settings-status" class="muted" role="status"></span>
+          <button type="button" class="quiet compact" id="reset-appearance" hidden>Reset appearance</button>
+        </header>
+        <section id="quick-settings" data-group="Quick settings">
+          <div class="quick-grid">
+            <label>Theme<select data-quick="theme"></select></label>
+            <label>Lock after inactivity<select data-quick="idle"></select></label>
+            <label><span>Privacy mode<small>Hide contact details, fees and payments</small></span><input type="checkbox" data-quick="privacy"></label>
+            <label><span>Completed tasks<small>Show on the calendar</small></span><input type="checkbox" data-quick="calendarTasks"></label>
+          </div>
+          <h2>Workspace</h2>
+          <button data-open="Appearance">Appearance<small id="quick-look"></small>›</button>
+          <button data-open="Calendar">Calendar<small>Working hours and scheduling</small>›</button>
+          <button data-open="Notes">Notes<small>Editor and templates</small>›</button>
+          <button data-open="Backup &amp; recovery">Backups<small id="quick-backup">Backup and restore</small>›</button>
+          <button data-open="Storage">Storage<small>Usage and recycle bin</small>›</button>
+        </section>
         <form id="settings-form">
           <fieldset data-group="Therapist profile">
             <legend>Therapist profile</legend>
@@ -318,7 +336,6 @@
             <p class="muted">Use the eye in the top bar to switch this on or off. Notes and exported documents stay unchanged.</p>
           </fieldset>
           <fieldset data-group="Notifications" id="reminder-settings"><legend>Notifications</legend></fieldset>
-          <p id="settings-status" class="muted" role="status"></p>
         </form>
         <section class="security-settings" data-group="Calendar"><h2>Schedule</h2>
           <div class="security-actions"><button id="hours" class="quiet">Working hours and scheduling</button>
@@ -327,7 +344,7 @@
           <button id="manage-notes" class="quiet">Note templates and default</button></div>
         </section>
         <section class="security-settings" data-group="Backup &amp; recovery"><h2>Backup and restore</h2>
-          <p class="muted">Encrypted backups include client records, resources, note versions, the recycle bin and your therapist profile. Keep a copy on a separate drive. Create a verified backup before installing an update.</p>
+          <details><summary>What’s included in a backup?</summary><p class="muted">Encrypted backups include client records, resources, note versions, the recycle bin and your therapist profile. Keep a copy on a separate drive. Create a verified backup before installing an update.</p></details>
           <div id="backup-health" hidden>
             <strong id="backup-state"></strong>
             <dl id="backup-dates"></dl>
@@ -337,7 +354,6 @@
           <div class="security-actions">
             <button class="quiet" data-transfer="backup">Create encrypted backup</button>
             <button class="quiet" data-transfer="verify" hidden>Verify backup</button>
-            <button class="quiet" data-transfer="restore">Restore backup</button>
             <button class="quiet" id="check-integrity">Check database</button>
           </div>
           <div class="security-actions">
@@ -345,6 +361,10 @@
             <button class="quiet" data-transfer="run-backup" hidden>Back up now</button>
             <button class="quiet" data-transfer="stop-backups" hidden>Turn off</button>
           </div>
+          <details class="recovery-actions"><summary>Restore from a backup</summary>
+            <p class="muted">Restoring replaces the current workspace. Create a backup of recent changes first.</p>
+            <button class="quiet" data-transfer="restore">Restore backup</button>
+          </details>
         </section>
         <section class="security-settings" data-group="Storage" id="space-panel">
           <header><h2>Workspace storage</h2><button id="space-refresh" class="quiet compact">Refresh</button></header>
@@ -368,7 +388,6 @@
           <p class="muted">Your local database is encrypted. Lock with Ctrl+L or hide everything with Ctrl+Shift+H.</p>
           <div class="security-actions">
             <button id="manage-password" class="quiet">Change password</button>
-            <button id="rotate-key" class="quiet">Replace recovery key</button>
             <button id="lock-now" class="quiet">Lock now</button>
           </div>
           <form id="protection-form">
@@ -377,9 +396,13 @@
             <label class="native-control"><input type="checkbox" name="minimize">Lock when minimized</label>
             <label class="native-control"><input type="checkbox" name="capture">Hide window from supported capture tools</label>
           </form>
-          <p class="muted" id="desktop-help">Windows lock and sleep always lock the desktop app. Capture protection depends on Windows and the recording tool. Clearing copied text cannot erase Windows clipboard history or synced copies.</p>
+          <details id="desktop-help"><summary>Windows protection limits</summary><p class="muted">Windows lock and sleep always lock the desktop app. Capture protection depends on Windows and the recording tool. Clearing copied text cannot erase Windows clipboard history or synced copies.</p></details>
           <div class="security-actions"><button id="manage-hello" class="quiet" hidden>Enable Windows Hello</button></div>
           <p id="hello-help" class="muted"></p>
+          <details class="recovery-actions"><summary>Recovery key</summary>
+            <p class="muted">Replacing the key immediately invalidates the previous one.</p>
+            <button id="rotate-key" class="quiet">Replace recovery key</button>
+          </details>
           <p class="form-error" id="protection-error" role="alert" hidden></p>
         </section>
       </section>
