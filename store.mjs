@@ -195,9 +195,14 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
     search(input) { return searchWorkspace(db,library,pro,clientSettings(),bills,input); },
     driveSpace:()=>driveSpace(filename),
     storage:()=>storageReport(db,filename,library,safety,clientSettings().privacy==='on'),
-    advanceWelcome({step,values}){
+    advanceWelcome({step,values,back}){
       return transaction(()=>{
         if(![4,5,6,7].includes(step)||step!==safety.get('welcome'))throw new Error('Reopen the workspace to continue setup.');
+        if(back===true){
+          if(step===4||values!==undefined)throw new Error('Cannot go back from this step.');
+          safety.set('welcome',step-1);
+          return;
+        }
         if(step===4 && values){
           if(!isFont(values.font))throw new Error('Select a font.');
           this.savePreferences(values.theme,values.accent,undefined,values.font,values.workspace);

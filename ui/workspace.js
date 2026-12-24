@@ -1,5 +1,75 @@
 import {amount,parseFee} from './money.js';
 import {accentKey} from './preferences.js';
+import {renderIcon} from './icons.js';
+
+const setupSteps=['Welcome','Your practice','Security','Appearance','Sessions','Backups','Finish'];
+export function setupProgress(dialog,step){
+  dialog.querySelector('.setup-progress')?.remove();
+  dialog.classList.toggle('guided',!!step);
+  if(!step)return;
+  const rail=document.createElement('aside');
+  rail.className='setup-progress';
+  rail.innerHTML='<strong>Workspace setup</strong><ol>'+setupSteps.map((name,i)=>
+    `<li ${step===i+1?'aria-current="step"':''}><span>${i+1<step?renderIcon('check'):i+1}</span>${name}</li>`
+  ).join('')+'</ol><small>Stored on this device</small>';
+  dialog.prepend(rail);
+  const heading=dialog.querySelector('.dialog-heading');
+  if(!heading.querySelector('small'))heading.insertAdjacentHTML('beforeend','<small></small>');
+  heading.querySelector('small').textContent='Step '+step+' of '+setupSteps.length;
+}
+
+function setupTour($){
+  const dialog=$('#workspace-tour'), example=$('#tour-example');
+  const chapters=[
+    ['Clients','Start with a client','Use New client in Clients to create a profile. Open it to find sessions, contact details and resources.',
+      'Alex Reed','Client directory · 1 profile','View profile','Alex Reed · they/them<br>Next session · Tuesday at 10:00'],
+    ['Calendar','Plan the session','Choose a time in Week view. Drag the card to move a session or drag its bottom edge to change the duration.',
+      'Tuesday · 10:00 – 10:50','Alex Reed · Individual session','Move 30 minutes later','Tuesday · 10:30 – 11:20<br>50 minutes · Individual session'],
+    ['Notes','Keep the plan close','Open the session in Notes. Use the pinned Treatment Plan to review goals. Hide the history panel when you want more writing space.',
+      'Session notes · Alex Reed','Discussed a short walk before work.','View Treatment Plan','Treatment Plan · Alex Reed<br>Build a morning routine one small step at a time.'],
+    ['Payments','Check the balance','Record a payment against the session. The remaining balance appears in the client’s payment history.',
+      'Session fee · $80','Paid $30 · $50 remaining','Apply sample payment of $50','Paid in full · $80<br>Balance $0'],
+    ['Tasks','Follow up','Pin a task to keep it at the top of Today. Review reminders in Notifications. Use Ctrl+K to search or F1 for shortcuts.',
+      'Today · Follow up','Prepare a worksheet for Tuesday','Complete task','Completed · Prepare a worksheet for Tuesday']
+  ];
+  let index;
+  const nav=dialog.querySelector('nav');
+  chapters.forEach(([name],i)=>{
+    const button=document.createElement('button');
+    button.className='quiet';
+    const icon=name.toLowerCase();
+    button.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24"><use href="branding/navigation.svg#${icon}"/></svg>${name}`;
+    button.onclick=()=>show(i);
+    nav.append(button);
+  });
+  function show(i){
+    index=i;
+    const [,title,copy,label,detail,action,result]=chapters[i];
+    [...nav.children].forEach((button,j)=>button.setAttribute('aria-current',i===j?'step':'false'));
+    $('#tour-count').textContent='Tour · '+(i+1)+' of '+chapters.length;
+    $('#tour-title').textContent=title;
+    $('#tour-copy').textContent=copy;
+    example.innerHTML='<strong>'+label+'</strong><p>'+detail+'</p><button class="quiet compact">'+action+'</button>';
+    const button=example.querySelector('button');
+    button.onclick=()=>{
+      const reset=button.textContent==='Reset example';
+      example.querySelector('strong').hidden=!reset;
+      example.querySelector('p').innerHTML=reset?detail:result;
+      button.textContent=reset?action:'Reset example';
+    };
+    $('#tour-back').hidden=i===0;
+    $('#tour-next').textContent=i===chapters.length-1?'Finish tour':'Next';
+    dialog.scrollTop=0;
+  }
+  $('#start-tour').onclick=$('#replay-tour').onclick=()=>{
+    show(0);
+    $('#tour-exit').textContent=$('#welcome-dialog').open?'Return to setup':'Close tour';
+    dialog.showModal();
+  };
+  $('#tour-exit').onclick=()=>dialog.close();
+  $('#tour-back').onclick=()=>show(index-1);
+  $('#tour-next').onclick=()=>index===chapters.length-1?dialog.close():show(index+1);
+}
 
 function size(bytes){
   if(bytes==null)return 'Unavailable';
@@ -11,6 +81,7 @@ function size(bytes){
 export function createWorkspaceTools({$,api,escape,notify,practice,studio,settings,safety,navigate,
   submitDialog,showFormError,applyPreferences,getData,refresh}){
   const dialog=$('#welcome-dialog'), form=$('#welcome-form'), fields=form.elements;
+  setupTour($);
   const steps=['appearance','practice','backup','ready'];
   const titles=['Personalize your workspace','Set your session defaults','Protect your records','You’re ready to begin'];
   const alt=$('#welcome-alt'), next=$('#welcome-next');
@@ -33,7 +104,8 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
   function display(n){
     step=n;
     showFormError(form);
-    $('#welcome-count').textContent='Step '+step+' of 7';
+    setupProgress(dialog,step);
+    $('#welcome-back').hidden=n===4;
     $('#welcome-title').textContent=titles[n-4];
     steps.forEach((name,i)=>{
       const part=$('#welcome-'+name);
@@ -60,7 +132,7 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
     fields.fee.value=amount(clientSettings.fee,clientSettings.currency);
     for(const k of ['from','to','duration','buffer'])fields[k].value=schedule[k];
     display(n);
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
   }
   function advance(alternative){
     submitDialog(form,async()=>{
@@ -89,6 +161,10 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
   form.onchange=preview;
   form.onsubmit=e=>{e.preventDefault();advance(false);};
   alt.onclick=()=>advance(true);
+  $('#welcome-back').onclick=()=>submitDialog(form,async()=>{
+    await api('welcome','POST',{step,back:true});
+    welcome(step-1);
+  });
   dialog.oncancel=e=>e.preventDefault();
   $('#welcome-schedule').onclick=()=>$('[data-transfer="schedule"]').click();
 

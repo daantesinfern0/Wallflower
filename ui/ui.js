@@ -1,4 +1,4 @@
-import { createWorkspaceTools } from './workspace.js';
+import { createWorkspaceTools, setupProgress } from './workspace.js';
 import { setupStudio } from './studio.js';
 import { setupDesk } from './desk.js';
 import { installFinder } from './finder.js';
@@ -1537,6 +1537,11 @@ $('#lock-now').addEventListener('click', () => lockWorkspace(true).catch(() => {
 
 function showLockScreen() {
   lockScreen.hidden = false;
+  if(location.hash==='#setup'&&!unlockForm.hidden){
+    $('#lock-title').textContent='Continue setup';
+    $('#lock-subtitle').textContent='Unlock with the password you just created to personalize your workspace.';
+    history.replaceState(null,'',location.pathname);
+  }
   unlockForm.reset();
   if (!unlockForm.hidden) unlockForm.elements.password.focus();
 }
@@ -1702,7 +1707,10 @@ try {
     security.unlocked = false;
   }
   if (security.unlocked) await openWorkspace();
-  else if (security.setup==='new') practice.setup(true,protection.finish);
+  else if (security.setup==='new') practice.setup(true,result=>{
+    setupProgress($('#recovery-dialog'),3);
+    protection.finish(result,true);
+  });
   else {
     showLockScreen();
   }

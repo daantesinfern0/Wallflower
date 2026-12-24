@@ -58,7 +58,7 @@ export function setupStudio($,save) {
     '<p class="muted">Adjust text size in Appearance. Open Versions in the editor to review up to 20 earlier versions of each note or plan.</p>');
   add('Accessibility','Reading and navigation',range('scale','Interface text')+toggle('contrast','High contrast')+
     toggle('motion','Reduce motion')+'<button class="quiet" type="button" id="show-keys">Keyboard shortcuts</button>');
-  add('About','Wallflower','<p class="brand"><span class="flower" aria-hidden="true"></span>wallflower</p><p>Version 0.1.0 · Offline desktop workspace</p><p class="muted">Typeface families are bundled under the SIL Open Font License. Licence files are included in the fonts folder.</p>');
+  add('About','Wallflower','<p class="brand"><span class="flower" aria-hidden="true"></span>wallflower</p><p>Version 0.1.0 · Offline desktop workspace</p><button type="button" class="quiet" id="replay-tour">Take a tour</button><p class="muted">Typeface families are bundled under the SIL Open Font License. Licence files are included in the fonts folder.</p>');
   const quick=$('#quick-settings'), results=$('#settings-results'), protection=$('#protection-form');
   const reset=$('#reset-appearance'), sample=document.createElement('div');
   const paper=document.createElement('div');

@@ -92,8 +92,9 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
     $('#recovery-code').textContent='';
     afterRecovery?.();
   };
-  function finish({code}) {
-    reveal(code,()=>{history.replaceState(null,'',location.pathname);location.reload();});
+  function finish({code},firstRun=false) {
+    if(firstRun)$('#finish-recovery').textContent='Continue to unlock';
+    reveal(code,()=>{history.replaceState(null,'',location.pathname+(firstRun?'#setup':''));location.reload();});
   }
   const actions={
     setup:['Protect existing workspace','Enter a new passphrase of at least 15 characters. The original workspace will be replaced only after verification.','Encrypt workspace'],
@@ -192,9 +193,13 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
   },true);
   function start(status) {
     native=!!status.desktop && !!window.wallflower;
-    $('#unlock-hello').hidden=!(native && status.hello);
+    if(native && status.hello){
+      Promise.resolve(window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.())
+        .catch(()=>false).then(available=>{$('#unlock-hello').hidden=!available;});
+    }
     if (status.setup!=='upgrade') return;
     $('#lock-title').textContent='Protect your workspace';
+    $('#lock-subtitle').hidden=true;
     $('#lock-guidance').hidden=false;
     $('#lock-guidance').textContent='Close older Wallflower windows before upgrading. Set a password to encrypt existing data and receive an offline recovery key.';
     $('#upgrade').hidden=false;

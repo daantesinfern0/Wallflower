@@ -1,4 +1,5 @@
 import { renderIcon } from './icons.js';
+import { setupProgress } from './workspace.js';
 export function createPractice({ $, api, byClient, escape, submitDialog, showFormError, notify, copy, changed }) {
   const setup = $('#therapist-dialog'), form = $('#therapist-form'), fields = form.elements;
   function practiceType() {
@@ -28,8 +29,9 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
       $('#profile-fields').disabled=n===1;
       $('#profile-back').hidden=!createPassword||n===1;
       $('#setup-password').hidden=n!==3;
+      setupProgress(setup,createPassword?n:0);
       $('#therapist-heading').textContent=createPassword
-        ? n+' of 7 · '+['Welcome to Wallflower','Your practice','Workspace security'][n-1] : 'Therapist profile';
+        ? ['Welcome to Wallflower','Your practice','Workspace security'][n-1] : 'Therapist profile';
       $('#save-therapist').textContent=createPassword?['Get started','Continue','Create workspace'][n-1]:profile?'Save profile':'Open workspace';
       for (const input of [fields.next,fields.confirmation]) {
         input.required=n===3;

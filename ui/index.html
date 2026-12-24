@@ -428,20 +428,37 @@
     </form>
   </dialog>
   <main id="lock-screen" class="lock-screen" hidden>
+    <span class="brand"><span class="flower" aria-hidden="true"></span>wallflower</span>
     <section class="panel lock-panel">
       <span class="flower" aria-hidden="true"></span>
-      <h1 id="lock-title">Wallflower is locked</h1>
+      <h1 id="lock-title">Welcome back</h1>
+      <p class="muted" id="lock-subtitle">Unlock your workspace to continue.</p>
       <p class="muted" id="lock-guidance" hidden></p>
       <form id="unlock-form">
-        <label id="unlock-password-field">Password<input type="password" name="password" required autocomplete="off" maxlength="256"></label>
-        <p class="form-error" role="alert" hidden></p>
-        <button class="primary" type="submit">Unlock</button>
+        <label id="unlock-password-field">Password<input type="password" name="password" required autocomplete="off" maxlength="256" aria-describedby="unlock-error"></label>
+        <p class="form-error" role="alert" id="unlock-error" hidden></p>
+        <button class="primary" type="submit">Unlock workspace</button>
         <button class="quiet" id="unlock-hello" type="button" hidden>Use Windows Hello</button>
-        <button id="forgot-password" type="button">Use recovery key</button>
+        <button id="forgot-password" class="quiet" type="button">Use recovery key</button>
       </form>
       <button class="primary" id="upgrade" hidden>Protect existing workspace</button>
     </section>
+    <footer class="muted">Local workspace <span>Offline</span></footer>
   </main>
+  <dialog id="workspace-tour" aria-labelledby="tour-heading">
+    <header class="dialog-heading"><h2 id="tour-heading">Workspace tour</h2><button type="button" data-close-dialog data-icon="close" aria-label="Close tour" class="icon-button"></button></header>
+    <div class="tour-layout">
+      <nav aria-label="Tour chapters"></nav>
+      <section aria-live="polite">
+        <small class="muted">Fictional example · Changes stay in this tour</small>
+        <div id="tour-example"></div>
+        <small id="tour-count"></small>
+        <h2 id="tour-title"></h2>
+        <p id="tour-copy"></p>
+      </section>
+    </div>
+    <footer class="dialog-footer"><button id="tour-exit" class="quiet">Close tour</button><button id="tour-back" class="quiet">Back</button><button id="tour-next" class="primary">Next</button></footer>
+  </dialog>
   <p id="notice" class="notice" role="status" hidden></p>
   <dialog id="welcome-dialog" aria-labelledby="welcome-title">
     <form id="welcome-form" autocomplete="off">
@@ -472,12 +489,14 @@
           <button type="button" class="quiet" id="welcome-schedule">Set up automatic backups</button>
         </section>
         <section id="welcome-ready">
-          <p>Your encrypted workspace is ready. Start with the calendar or create your first client profile.</p>
+          <p>Your encrypted workspace is ready. Explore a fictional session or go straight to your calendar.</p>
+          <button type="button" id="start-tour" class="quiet">Take a tour</button>
+          <p class="muted">Replay the tour in Settings → About. You can revisit setup choices in Settings.</p>
           <p class="muted">Press Ctrl+K to search, or F1 for keyboard shortcuts.</p>
         </section>
         <p class="form-error" role="alert" hidden></p>
       </div>
-      <footer class="dialog-footer"><button id="welcome-alt" type="button" class="quiet">Skip</button><button id="welcome-next" class="primary">Continue</button></footer>
+      <footer class="dialog-footer"><button id="welcome-back" type="button" class="quiet">Back</button><button id="welcome-alt" type="button" class="quiet">Skip</button><button id="welcome-next" class="primary">Continue</button></footer>
     </form>
   </dialog>
   <dialog id="therapist-dialog" aria-labelledby="therapist-heading">
@@ -485,6 +504,7 @@
       <header class="dialog-heading"><span class="flower" aria-hidden="true"></span><h2 id="therapist-heading"></h2></header>
       <div class="dialog-body">
         <section id="welcome-intro" hidden>
+          <span class="flower" aria-hidden="true"></span>
           <h3>A private workspace on this computer</h3>
           <p>Manage sessions, notes and payments offline. Your records stay in a local encrypted database.</p>
           <p>Start with your professional details, then create a password and save your recovery key. Appearance, fees, working hours and backups are optional.</p>
@@ -637,7 +657,7 @@
       <p class="muted" id="transfer-help"></p><p class="form-error" role="alert" hidden></p>
     </div><footer class="dialog-footer"><button type="button" class="quiet" data-close-dialog>Cancel</button><button class="primary" type="submit">Continue</button></footer>
   </form></dialog>
-  <dialog id="password-dialog">
+  <dialog id="password-dialog" aria-labelledby="password-heading">
     <form id="password-form">
       <header class="dialog-heading"><h2 id="password-heading"></h2><button type="button" class="icon-button" data-close-dialog aria-label="Close" data-icon="close"></button></header>
       <div class="dialog-body">

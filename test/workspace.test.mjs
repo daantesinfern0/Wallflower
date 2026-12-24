@@ -25,6 +25,11 @@ test('first run resumes after unlock, validates defaults atomically and ends per
   await vault.unlock(next,valid);
   const db=vault.store;
   assert.equal(db.safety.get('welcome'),5);
+  db.advanceWelcome({step:5,back:true});
+  assert.equal(db.safety.get('welcome'),4);
+  assert.throws(()=>db.advanceWelcome({step:4,back:true}));
+  db.advanceWelcome({step:4});
+  assert.deepEqual(vault.status().appearance,appearance);
   const values={currency:'EUR',fee:8500,from:'09:00',to:'18:00',duration:60,buffer:15};
   assert.throws(()=>db.advanceWelcome({step:5,values:{...values,to:'08:00'}}));
   assert.equal(db.snapshot().clientSettings.fee,null);
