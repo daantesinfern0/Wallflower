@@ -200,7 +200,7 @@ export function openStore(filename, db = new DatabaseSync(filename), workspaceKe
         if(![4,5,6,7].includes(step)||step!==safety.get('welcome'))throw new Error('Reopen the workspace to continue setup.');
         if(step===4 && values){
           if(!isFont(values.font))throw new Error('Select a font.');
-          this.savePreferences(values.theme,values.accent,undefined,values.font);
+          this.savePreferences(values.theme,values.accent,undefined,values.font,values.workspace);
         }
         if(step===5 && values){
           const {currency,fee,from,to,duration,buffer}=values;

@@ -2,7 +2,7 @@ import { createWorkspaceTools } from './workspace.js';
 import { setupStudio } from './studio.js';
 import { setupDesk } from './desk.js';
 import { installFinder } from './finder.js';
-import { shortDate } from './preferences.js';
+import { shortDate, accentKey } from './preferences.js';
 import { renderIcon } from './icons.js';
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
 import { cleanNote, createNoteEditor } from './editor.js';
@@ -1251,6 +1251,7 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
 function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace, texture }) {
   studio.load(workspace,texture);
+  studio.prefs[accentKey(theme)]=accent;
   weekScroll=undefined;
   weekly=studio.prefs.layoutWeek==='on';
   settings.elements.theme.value = theme;
@@ -1279,9 +1280,12 @@ settings.addEventListener('change', async event => {
     }
     return;
   }
-  const workspace={...studio.prefs};
   const theme = settings.elements.theme.value;
+  const key=accentKey(theme);
+  if(event.target.name==='theme')settings.elements.accent.value=studio.prefs[key];
   const accent = settings.elements.accent.value;
+  studio.prefs[key]=accent;
+  const workspace={...studio.prefs};
   const font = settings.elements.font.value;
   const calendarTasks = settings.elements.calendarTasks.checked ? 'on' : 'off';
   const revision=++preferenceRevision;

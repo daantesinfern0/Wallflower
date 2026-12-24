@@ -1,4 +1,5 @@
 import {amount,parseFee} from './money.js';
+import {accentKey} from './preferences.js';
 
 function size(bytes){
   if(bytes==null)return 'Unavailable';
@@ -13,9 +14,12 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
   const steps=['appearance','practice','backup','ready'];
   const titles=['Personalize your workspace','Set your session defaults','Protect your records','You’re ready to begin'];
   const alt=$('#welcome-alt'), next=$('#welcome-next');
-  let step;
-  function preview(){
+  let step,previewPrefs;
+  function preview(event){
     if(step!==4)return;
+    const key=accentKey(fields.theme.value);
+    if(event?.target.name==='theme')fields.accent.value=previewPrefs[key];
+    if(event?.target.name==='accent')previewPrefs[key]=fields.accent.value;
     applyPreferences(fields.theme.value,fields.accent.value,fields.font.value);
   }
   function backupStatus(){
@@ -44,6 +48,7 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
     if(dialog.open)$('#welcome-title').focus();
   }
   function welcome(n){
+    previewPrefs={...studio.prefs};
     const {schedule,clientSettings}=getData();
     for(const choice of ['theme','accent']){
       $('#choose-'+choice).replaceChildren(settings.querySelector('.'+choice+'-options').cloneNode(true));
@@ -60,7 +65,7 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
   function advance(alternative){
     submitDialog(form,async()=>{
       let values;
-      if(!alternative&&step===4)values={theme:fields.theme.value,accent:fields.accent.value,font:fields.font.value};
+      if(!alternative&&step===4)values={theme:fields.theme.value,accent:fields.accent.value,font:fields.font.value,workspace:previewPrefs};
       if(!alternative&&step===5){
         const currency=fields.currency.value;
         values={currency,fee:parseFee(fields.fee.value.trim(),currency),from:fields.from.value,to:fields.to.value,

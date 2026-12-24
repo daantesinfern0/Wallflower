@@ -9,6 +9,11 @@
 #welcome-form .dialog-body {padding:24px}
 #welcome-appearance {gap:12px}
 #welcome-appearance .theme-options label {padding:7px}
+#welcome-appearance .theme-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#welcome-appearance .system-theme {grid-column:1/-1;justify-self:start}
+@media(max-width:650px) {
+  #welcome-appearance .theme-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #welcome-form .dialog-footer {position:sticky;bottom:0}
 #welcome-form .theme-options label,#welcome-form .accent-options label {display:flex;align-items:center;font-size:.9rem}
 #welcome-form :is(.theme-options,.accent-options) input {width:16px;height:16px;margin:0}

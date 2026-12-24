@@ -1,4 +1,4 @@
-import { defaults, accents, options, sections } from './preferences.js';
+import { defaults, accents, options, sections, accentDefaults, accentKey } from './preferences.js';
 import { fontPairs, defaultFont } from './fonts.js';
 import { renderIcon } from './icons.js';
 
@@ -79,10 +79,13 @@ export function setupStudio($,save) {
     navigation:defaults.navigation,density:defaults.density,size:defaults.size,texture:defaults.texture};
   const singleResets=new Map();
   function restore(keys){
+    if(keys.includes('theme')&&keys.includes('accent'))Object.assign(prefs,accentDefaults);
     for(const key of keys){
-      form.elements[key].value=appearance[key];
+      if(key==='accent')prefs[accentKey(form.elements.theme.value)]=defaults[accentKey(form.elements.theme.value)];
+      else form.elements[key].value=appearance[key];
       if(Object.hasOwn(defaults,key))prefs[key]=appearance[key];
     }
+    form.elements.accent.value=prefs[accentKey(form.elements.theme.value)];
     paint();
     save();
   }
@@ -111,6 +114,7 @@ export function setupStudio($,save) {
         protection.dispatchEvent(new Event('change',{bubbles:true}));
       }else if(key==='theme'){
         form.elements.theme.value=field.value;
+        form.elements.accent.value=prefs[accentKey(field.value)];
         save();
       }else{
         const source=form.elements[key];
@@ -132,8 +136,12 @@ export function setupStudio($,save) {
     const mono=form.elements.theme.value==='mono';
     for(const radio of form.elements.accent)radio.disabled=mono;
     $('#quick-look').textContent=(mono?'Monochrome':cap(form.elements.accent.value||appearance.accent))+' · '+form.elements.navigation.selectedOptions[0].text;
-    for(const [key,b] of singleResets)b.hidden=form.elements[key].value===String(appearance[key])||(mono&&key==='accent')||(paper.hidden&&key==='texture');
-    reset.hidden=$('#settings-title').textContent!=='Appearance'||[...singleResets.values()].every(b=>b.hidden);
+    for(const [key,b] of singleResets){
+      const initial=key==='accent'?defaults[accentKey(form.elements.theme.value)]:appearance[key];
+      b.hidden=form.elements[key].value===String(initial)||(mono&&key==='accent')||(paper.hidden&&key==='texture');
+    }
+    const customAccent=Object.keys(accentDefaults).some(key=>prefs[key]!==defaults[key]);
+    reset.hidden=$('#settings-title').textContent!=='Appearance'||(!customAccent&&[...singleResets.values()].every(b=>b.hidden));
   }
   protection.addEventListener('protection-render',sync);
   quick.onclick=e=>{
@@ -141,7 +149,7 @@ export function setupStudio($,save) {
     if(b)show(b.dataset.open);
   };
   const aliases={
-    idle:'auto lock timeout inactivity',clipboard:'clipboard copy',scale:'zoom',theme:'dark warm journal polished monochrome black white amoled light system',
+    idle:'auto lock timeout inactivity',clipboard:'clipboard copy',scale:'zoom',theme:'dark warm journal polished monochrome black white amoled light system lagoon blue hour',
     texture:'journal grain honey vellum intensity',
     navigation:'sidebar labels compact',font:'typography typeface',startup:'launch',dateStyle:'date format',
     calendarTasks:'completed tasks',privacy:'privacy mode',capture:'screenshots',quiet:'quiet hours',

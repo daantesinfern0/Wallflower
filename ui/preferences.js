@@ -1,7 +1,18 @@
-export const themes = ['studio','dark','mono','warm','light','system'];
+export const themes = ['studio','dark','blue-hour','mono','warm','light','system'];
 export const accents = ['mulberry','lavender','sage','slate','clay','petrol','honey','iris'];
+// Theme IDs stay stable so existing workspaces and backups keep working.
+export const accentDefaults = {sharedAccent:'mulberry',studioAccent:'mulberry',journalAccent:'clay',lagoonAccent:'petrol'};
+export function accentKey(theme) {
+  switch(theme){
+    case 'studio': return 'studioAccent';
+    case 'warm': return 'journalAccent';
+    case 'blue-hour': return 'lagoonAccent';
+    default: return 'sharedAccent';
+  }
+}
 export const sections = ['notifications','tasks','calendar','notes','clients','payments','settings'];
 export const options = {
+  ...Object.fromEntries(Object.keys(accentDefaults).map(key=>[key,accents])),
   startup: ['calendar','tasks','notifications','clients','payments','settings','last'],
   lastView: sections, dateStyle:['long','day','month','iso'],
   navigation:['labelled','compact'], density:['comfortable','compact','spacious'], width:['standard','narrow','full'],
@@ -10,7 +21,7 @@ export const options = {
   scale:[85,150,5], size:[12,28,1], spacing:[12,20,1], texture:[0,100,1]
 };
 export const defaults = Object.fromEntries(Object.entries(options).map(([key,list])=>
-  [key,({scale:100,size:16,spacing:17,texture:100,lastView:'calendar'})[key] ?? list[0]]));
+  [key,({...accentDefaults,scale:100,size:16,spacing:17,texture:100,lastView:'calendar'})[key] ?? list[0]]));
 export function validOptions(value) {
   return !!value && typeof value==='object' && !Array.isArray(value) &&
     Object.entries(value).every(([key,v])=>{

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openStore} from '../store.mjs';
-import {defaults,shortDate,accents,themes} from '../ui/preferences.js';
+import {defaults,shortDate,accents,themes,accentKey} from '../ui/preferences.js';
 
 function setup(t){
   const db=openStore(':memory:');
@@ -48,6 +48,38 @@ test('search returns bounded pages with a lookahead row',t=>{
   const next=db.search({query:'fixture',offset:50});
   assert.equal(next.length,10);
   assert.equal(page[50].task,next[0].task);
+});
+test('Studio, Lagoon and Journal retain independent accents across restore',t=>{
+  const db=setup(t);
+  assert.deepEqual(['studio','blue-hour','warm'].map(theme=>defaults[accentKey(theme)]),['mulberry','petrol','clay']);
+  const prefs={...defaults};
+  const choices={studio:'honey','blue-hour':'slate',warm:'sage',dark:'iris'};
+  for(const [theme,accent] of Object.entries(choices)){
+    prefs[accentKey(theme)]=accent;
+    db.savePreferences(theme,accent,'on','plex',prefs);
+  }
+  const backup=db.backup();
+  db.savePreferences('studio','mulberry','on','plex',defaults);
+  db.restore(backup);
+  const restored=JSON.parse(db.getAppearance().workspace);
+  for(const [theme,accent] of Object.entries(choices)){
+    assert.equal(restored[accentKey(theme)],accent);
+    assert.throws(()=>db.savePreferences(theme,accent,'on','plex',{[accentKey(theme)]:'unknown'}));
+  }
+});
+test('Lagoon retains each accent and restores independently of Polished',t=>{
+  const db=setup(t);
+  for(const accent of accents){
+    db.savePreferences('blue-hour',accent,'on','newsreader',defaults);
+    const backup=db.backup();
+    db.savePreferences('dark',accent,'on','plex',defaults);
+    assert.equal(db.getAppearance().theme,'dark');
+    db.restore(backup);
+    const restored=db.getAppearance();
+    assert.equal(restored.theme,'blue-hour');
+    assert.equal(restored.accent,accent);
+    assert.equal(restored.font,'newsreader');
+  }
 });
 test('Journal keeps legacy Warm selections and restores the chosen grain',t=>{
   const db=setup(t);

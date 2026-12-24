@@ -79,7 +79,7 @@ const assets = new Map([
   ['editor.js', ['editor.js', 'text/javascript; charset=utf-8']]
 ].map(([route, [file, type]]) => [route, [readFileSync(new URL('./ui/' + file, import.meta.url)), type]]));
 assets.set('fonts.css', [fontStyles(), 'text/css; charset=utf-8']);
-for (const file of ['pink.svg','warm.png','honey-vellum.png','monochrome.png','app.png','navigation.svg']) {
+for (const file of ['pink.svg','warm.png','honey-vellum.png','lagoon.png','monochrome.png','app.png','navigation.svg']) {
   const path = 'branding/' + file;
   assets.set(path, [readFileSync(new URL('./'+path,import.meta.url)), file.endsWith('.svg') ? 'image/svg+xml' : 'image/png']);
 }
