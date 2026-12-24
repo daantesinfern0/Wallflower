@@ -1,6 +1,7 @@
 import { defaults, accents, options, sections, accentDefaults, accentKey } from './preferences.js';
 import { fontPairs, defaultFont } from './fonts.js';
 import { renderIcon } from './icons.js';
+import {animate,enter,stopMotion} from './motion.js';
 
 const categories = [
   ['Quick settings','cards'],['General','rows','Workspace'],['Appearance','flower'],['Therapist profile','clients'],
@@ -201,6 +202,7 @@ export function setupStudio($,save) {
     $('.settings-panel .setting-match')?.classList.remove('setting-match');
     sync();
     nav.dispatchEvent(new Event('categorychange'));
+    if(!$('#settings').hidden)enter(form);
   }
   nav.onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.category);};
   find.oninput=()=>{
@@ -267,6 +269,7 @@ export function setupStudio($,save) {
   function paint(){
     sync();
     for(const key of ['navigation','density','width','motion','contrast','tips']) root.dataset[key]=prefs[key];
+    if(prefs.motion==='on')stopMotion();
     const expanded=prefs.clientPanel==='on' && $('#note-reference').hidden;
     $('#client-panel').hidden=!expanded;
     $('#toggle-client-panel').setAttribute('aria-expanded',String(expanded));
@@ -284,8 +287,8 @@ export function setupStudio($,save) {
       out.value=k==='size'?prefs.size+' px':k==='spacing'?(prefs.spacing/10).toFixed(1):prefs[k]+'%';
     }
   }
-  function load(raw,texture=defaults.texture){
-    Object.assign(prefs,defaults,{texture},raw?JSON.parse(raw):{});
+  function load(raw,texture=defaults.texture,motion=defaults.motion){
+    Object.assign(prefs,defaults,{texture,motion},raw?JSON.parse(raw):{});
     for(const [key,value] of Object.entries(prefs)){
       const input=form.elements[key];
       if(!input)continue;
@@ -305,6 +308,8 @@ export function setupStudio($,save) {
     prefs[key]=v;
     if(form.elements[key])form.elements[key].value=v;
     paint();
+    if(key==='agenda'&&v==='off')animate($('.calendar-panel'),[{clipPath:'inset(0 12% 0 0)'},{clipPath:'inset(0)'}],170);
+    if(key==='clientPanel'&&v==='off')animate($('.editor-panel'),[{clipPath:'inset(0 0 0 9%)'},{clipPath:'inset(0)'}],170);
     save();
   }
   $('#toggle-client-panel').onclick=()=>{

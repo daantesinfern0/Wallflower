@@ -1,5 +1,6 @@
 import { renderIcon } from './icons.js';
 import { taskDeadline } from './schedule.js';
+import { animate, enter, highlight, reflow } from './motion.js';
 function shift(date, days) {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
@@ -71,7 +72,12 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
   const finished=panel.querySelector('.task-finished');
   completed.id=period+'-completed';
   finished.setAttribute('aria-controls',completed.id);
-  finished.onclick=()=>{completed.hidden=!completed.hidden;summary()};
+  const measure=()=>reflow(scroll,'.task-row','taskId');
+  finished.onclick=()=>{
+    completed.hidden=!completed.hidden;
+    summary();
+    if(!completed.hidden)enter(completed);
+  };
   function summary(){
     const left=list.children.length,done=completed.children.length;
     panel.querySelector('.task-count').textContent=left+' left';
@@ -278,7 +284,11 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
       enqueue(async()=>{
         task.options=await api('tasks/'+task.id+'/mark','PUT',{mark:action});
         renderDeadline(task.deadline);
-        if(action==='pin')place();
+        if(action==='pin'){
+          const settle=measure();
+          place();
+          settle();
+        }
         refreshExpiry();
         more.focus({preventScroll:true});
         row.scrollIntoView({block:'nearest'});
@@ -344,8 +354,18 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
           Object.assign(task, change);
           if(statusChanged && box.checked===change.done){
             closeOptions();
-            place();
-            if(!box.checked)row.scrollIntoView({block:'nearest'});
+            const settleTask=()=>{
+              if(!row.isConnected||box.checked!==change.done)return;
+              const settle=measure();
+              place();
+              refreshExpiry();
+              settle();
+              if(!box.checked)row.scrollIntoView({block:'nearest'});
+            };
+            // Persist immediately. Only the visual move waits for the checkmark.
+            const finish=box.checked&&animate(row,[{opacity:1,offset:0},{opacity:.9,offset:.65},{opacity:.45}],180);
+            if(finish)finish.finished.then(settleTask,settleTask);
+            else settleTask();
           }
           box.setAttribute('aria-label', task.text);
           grip.setAttribute('aria-label', 'Reorder ' + task.text);
@@ -375,17 +395,28 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
         text.blur();
       }
     });
-    box.addEventListener('change', save);
+    box.addEventListener('change', ()=>{
+      if(box.checked){
+        const pen=document.createElement('canvas').getContext('2d');
+        pen.font=getComputedStyle(text).font;
+        const width=Math.min(text.clientWidth,pen.measureText(text.value.split('\n')[0]).width);
+        animate(text,[{backgroundSize:'0px 1px'},{backgroundSize:width+'px 1px'}],125,'strike');
+      }
+      save();
+    });
     remove.addEventListener('click', () => {
       remove.disabled = true;
       enqueue(async () => {
         try {
           await api('tasks/' + task.id, 'DELETE');
+          const settle=measure();
           row.remove();
           summary();
+          settle();
           notify('Task deleted.',async()=>{
             await api('tasks/'+task.id,'POST',{});
             await show(date);
+            highlight(panel.querySelector('[data-task-id="'+task.id+'"]'));
           });
         } finally {
           remove.disabled = false;
@@ -433,6 +464,7 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
     enqueue(async () => {
       try {
         const row=appendTask(await api(route(date), 'POST', { text }));
+        enter(row);
         summary();
         row.scrollIntoView({block:'nearest'});
       } catch (error) {
@@ -448,7 +480,9 @@ export function createTaskPanel(panel, { api, notify, localDay, dateFor, editDea
   async function reveal(item) {
     const target=dateFor(item.day);
     await show(target<currentDay()?currentDay():target);
-    list.querySelector('[data-task-id="'+item.task+'"] textarea')?.focus();
+    const match=list.querySelector('[data-task-id="'+item.task+'"]');
+    match?.querySelector('textarea')?.focus();
+    highlight(match);
   }
   return { period, reveal, async compose(){ await show(currentDay());input.focus(); }, open: () => show(current.hidden ? currentDay() : date), flush };
 }

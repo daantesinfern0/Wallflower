@@ -1,8 +1,10 @@
 import { localDay, paymentReport, reportLabels, shiftMonth, statuses } from './payment-report.js';
 import { amount } from './money.js';
 import { renderIcon } from './icons.js';
+import {animate} from './motion.js';
 
 const count=(n,label)=>n+' '+label+(n===1?'':'s');
+
 const btn=(attr,label,icon='',only=false)=>`<button class="${only?'icon-button':'quiet compact'}" ${attr}
   ${only?'title="'+label+'" aria-label="'+label+'"':''}>${icon?renderIcon(icon):''}${only?'':label}</button>`;
 const net=transactions=>transactions.reduce((n,t)=>n+t.amount,0);
@@ -82,6 +84,7 @@ export function createPayments({ $, empty, escape, notify, getData, saveOptions,
   const choices=panel.querySelectorAll('[data-payment-layout]');
   const download=$('[data-transfer="payments-pdf"]');
   let month,previousCurrent,previousDefault,report,timer,rows=[],names,week=-1,day;
+  let chartShown=false;
   let mode='',chosenMethod='',query='',filter='',page=0,expanded;
   const layout=()=>getData().clientSettings.paymentLayout||'overview';
   const name=s=>names.get(s.patient_id)||s.patient_id;
@@ -109,7 +112,7 @@ export function createPayments({ $, empty, escape, notify, getData, saveOptions,
       const methods=[...new Set(transactions.map(method))].join(' · ');
       const historical=report.through<localDay();
       const label=compact?sessionDate(s):date(s.day);
-      const fields=`<span>${label}</span><strong>${escape(name(s))}</strong><span>${status}</span>
+      const fields=`<span>${label}</span><strong>${escape(name(s))}</strong><span>${status==='Paid'?renderIcon('check'):''}${status}</span>
         <span class="pay-via">${methods||'—'}</span><strong>${value}</strong>${renderIcon(active?'down':'right')}`;
       return `<div class="pay-record"><button class="pay-row" data-expand="${s.id}" aria-expanded="${active}">${fields}</button>
         ${active?`<div class="pay-detail">
@@ -156,6 +159,11 @@ export function createPayments({ $, empty, escape, notify, getData, saveOptions,
     }else body=type==='register'?register():overview(report,week,labels);
     const balance=balances(report,labels,mode);
     content.innerHTML=summary(report,labels,mode)+(mode==='due'?balance+body:body+balance);
+    const bars=content.querySelector('.payment-bars');
+    if(bars&&!chartShown){
+      bars.classList.add('revealing');
+      chartShown=true;
+    }
   }
   function hide(){
     clearTimeout(timer);
@@ -208,10 +216,14 @@ export function createPayments({ $, empty, escape, notify, getData, saveOptions,
     timer=setTimeout(show,Math.max(100,report.refreshAt-Date.now()+100));
   }
   function changeMonth(next){
+    const colors=Array.from(content.querySelectorAll('.pay-day'),cell=>getComputedStyle(cell).backgroundColor);
     month=next;
     week=-1;
     reset();
     show();
+    content.querySelectorAll('.pay-day').forEach((cell,i)=>{
+      if(colors[i])animate(cell,[{backgroundColor:colors[i]},{}],165);
+    });
   }
   $('#payment-prev').onclick=()=>changeMonth(shiftMonth(month,-1));
   $('#payment-next').onclick=()=>changeMonth(shiftMonth(month,1));

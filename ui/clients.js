@@ -1,6 +1,7 @@
 import { renderIcon } from './icons.js';
 import { amount, money, parseFee, paymentMethods, received, validateBill } from './money.js';
 import { localDay } from './payment-report.js';
+import { animate, enter, highlight } from './motion.js';
 
 export function clientRecords(data, now = new Date()) {
   const today = localDay(now);
@@ -223,6 +224,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
       $('#visit-list').innerHTML=history(active);
     };
     if(focusClient){
+      enter(page,5,0);
       const target=results.querySelector('.client-summary[aria-pressed=true], [data-back]');
       target?.focus({preventScroll:true});
       target?.scrollIntoView({block:'nearest'});
@@ -326,7 +328,8 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
       }
     }
     billingChanged();
-    notify('Payments saved.');
+    highlight(results.querySelector('.client-stats'));
+    notify('✓ Payments saved.');
   }
   form.onsubmit = event=>{
     event.preventDefault();
@@ -378,6 +381,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
     if(b.dataset.tab){
       tab=b.dataset.tab;
       render(false,true);
+      enter(results.querySelector('.profile-content'));
       results.querySelector('.client-tabs [aria-pressed=true]')?.focus();
       return;
     }
@@ -401,6 +405,7 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
         await saveOptions({layout:button.dataset.layout});
         if(layout()==='directory')choose();
         render(true,true);
+        animate(results,[{opacity:.6},{opacity:1}],145);
       }catch(error){notify(error.message);}
     };
   }

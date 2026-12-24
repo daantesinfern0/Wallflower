@@ -437,6 +437,7 @@ body:has(#calendar:not([hidden])) #notice {bottom:78px}
   top:0;
   z-index:5;
   background:var(--background);
+  color:var(--ink);
   padding-right:calc(var(--caption-width) + 14px);
   flex-wrap:nowrap;
   user-select:none;

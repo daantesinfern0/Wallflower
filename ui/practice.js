@@ -141,13 +141,19 @@ export function createPractice({ $, api, byClient, escape, submitDialog, showFor
     editor.setRangeText(field==='signatures' ? '\n\n'+token+'\n\n' : token,editor.selectionStart,editor.selectionEnd,'end');
     editor.focus();
   };
+  let copyTimer;
   $('#copy-email').onclick = async ()=>{
     try {
       await copy(doc.plain);
+      $('#copy-email').textContent='✓ Copied';
+      clearTimeout(copyTimer);
+      copyTimer=setTimeout(()=>{$('#copy-email').textContent='Copy email';},1300);
       $('#template-help').textContent = 'Email copied to your clipboard.';
     } catch { showFormError(templates,'Select the email text and use Ctrl+C to copy it.'); }
   };
   templates.onclose = ()=>{
+    clearTimeout(copyTimer);
+    $('#copy-email').textContent='Copy email';
     editor.value = preview.textContent = '';
     doc = null;
   };

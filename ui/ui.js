@@ -2,6 +2,8 @@ import { createWorkspaceTools, setupProgress } from './workspace.js';
 import { setupStudio } from './studio.js';
 import { setupDesk } from './desk.js';
 import { installFinder } from './finder.js';
+import { animate, enter, highlight, stopMotion, enabled } from './motion.js';
+
 import { shortDate, accentKey } from './preferences.js';
 import { renderIcon } from './icons.js';
 import { treatmentPlan, upgradePlan } from './treatment-plan.js';
@@ -20,6 +22,7 @@ import { defaultFont, fontPairs, isFont } from './fonts.js';
 import { openings,weekMove,weekResize,paintPlanner,showNow,sessionType,typeHue,completed } from './planner.js';
 import { amount, parseFee, currencies, money, received } from './money.js';
 
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',stopMotion);
 const $ = selector => document.querySelector(selector);
 const $$ = selector => Array.from(document.querySelectorAll(selector));
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -91,7 +94,12 @@ const practice = createPractice({ $, api, byClient, escape, submitDialog, showFo
 const clients = createClients({ $, escape, avatar, empty, displayDate, sessionDate, practice,
   api, notify, getData: () => data, saveOptions, edit: openAppointment, submitDialog, showFormError, navigate,
   planEvery:()=>notifications.planEvery(),prepare:id=>pro.prepare(byAppointment(id)),
-  billingChanged:()=>{if(view==='payments')payments.show();} });
+  billingChanged:()=>{
+    if(view==='payments'){
+      payments.show();
+      highlight($('#payment-summary .payment-cards'));
+    }
+  } });
 const payments = createPayments({ $, empty, escape, notify, getData: () => data, saveOptions, sessionDate,
   editBill:id=>clients.reviewBill(id),openClient:id=>navigate('clients',id),
   async openAppointment(s){
@@ -191,7 +199,8 @@ function notify(message,undo,label="Undo") {
     $('#notice').append(' ',button);
   }
   $('#notice').hidden = false;
-  noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
+  enter($('#notice'),0,5);
+  noticeTimer=setTimeout(()=>{$('#notice').hidden=true;},typeof undo==='function'?8000:5000);
 }
 
 function avatar(client) {
@@ -267,6 +276,7 @@ function revealAppointment(id) {
   const card=$('#day-appointments [data-drag-appointment="'+id+'"]');
   if(!card)return;
   card.open=true;
+  highlight(card);
   card.querySelector('summary').focus({preventScroll:true});
   card.scrollIntoView({block:'nearest'});
 }
@@ -435,6 +445,10 @@ function updateDrag(drag){
     }
     const track=target.querySelector('.week-track');
     if(marker.parentNode!==track)track.append(marker);
+    if(!drag.precise&&drag.slot!==time.start+time.end){
+      drag.slot=time.start+time.end;
+      animate(marker,[{opacity:.72},{opacity:1}],80);
+    }
   }else drag.preview?.remove();
   const label=drag.resize?'End '+timeLabel(time.end,data.schedule)+' / '+(minutes(time.end)-minutes(time.start))+' min':
     displayDate(day||drag.session.day)+' / '+timeRange(time);
@@ -617,6 +631,7 @@ async function moveSession(id,day,{start,end},resize){
     await api('appointments/' + id, 'PATCH', resize?{day,end}:{day,start});
     await reloadData();
     selectDay(day);
+    for(const card of $$('#calendar [data-drag-appointment="'+id+'"]'))highlight(card);
     notify((resize?'Appointment resized on ':'Appointment moved to ') + displayDate(day) + ' / ' + timeRange({start,end}) + '.' + (hasOverlap(day,start,end,id)?' This time overlaps another appointment.':''));
   } catch (error) {
     notify(error.message);
@@ -661,6 +676,8 @@ function renderHistory() {
 }
 
 function updateView(next, clientId) {
+  const changed=view!==next;
+  const previous=$('.rail [aria-current=page]');
   endAppointmentDrag();
   hideTaskPreview();
   CSS.highlights?.delete('found');
@@ -678,12 +695,23 @@ function updateView(next, clientId) {
   workspaceTools.storage();
   clearTimeout(taskMidnight);
   if (next === 'tasks') openTaskLists();
-  if (next === 'notes') renderHistory();
+  if (next === 'notes') {
+    renderHistory();
+    if(!changed)highlight($('#notes .history-item[aria-pressed=true]'));
+  }
   if (next === 'clients') clients.show(clientId);
   else clients.hide();
   if (next === 'payments') payments.show();
   else payments.hide();
   notifications.view();
+  if(changed){
+    const active=$('.rail [aria-current=page]');
+    if(previous&&active&&enabled()){
+      const dy=previous.getBoundingClientRect().top-active.getBoundingClientRect().top;
+      animate(active,[{translate:'0 '+dy+'px'},{translate:'0 0'}],175,'rail','::after');
+    }
+    animate($('#'+next),[{opacity:.73},{opacity:1}],140);
+  }
 }
 
 function noteHeading(session){
@@ -767,12 +795,16 @@ async function navigate(next, id, requestedPlan) {
   }
 }
 
+let writingTimer;
 function markDirty() {
   if (!currentSession && !planClientId) return;
   editor.classList.toggle('blank', !editor.textContent.trim());
   noteRevision++;
+  $('#notes').classList.add('writing');
+  clearTimeout(writingTimer);
+  writingTimer=setTimeout(()=>$('#notes').classList.remove('writing'),850);
   desk.draft();
-  $('#note-status').textContent = 'Unsaved changes';
+  if(!saveInFlight&&$('#note-status').textContent!=='Unsaved changes')$('#note-status').textContent = 'Unsaved changes';
   noteTimer ??= setTimeout(flushNote, 180);
 }
 
@@ -790,7 +822,7 @@ async function flushNote() {
     ? '<article data-plan-version="4">' + cleanNote(editor.innerHTML, true) + '</article>'
     : preview ? cleanNote(editor.innerHTML) : '';
   const plan = planClientId;
-  $('#note-status').textContent='Saving…';
+  const saving=setTimeout(()=>$('#note-status').textContent='Saving…',250);
   saveInFlight = api(plan ? planRoute(plan) : 'notes/' + session.id, 'PUT', { html, preview,checkpoint }).then(({ updated }) => {
     checkpoint=false;
     savedRevision = revision;
@@ -799,9 +831,11 @@ async function flushNote() {
       session.note_updated = updated;
     } else byClient(plan).plan_updated = updated;
     renderHistory();
-    $('#note-status').textContent = noteRevision === revision ? 'Saved locally' : 'Unsaved changes';
+    clearTimeout(saving);
+    $('#note-status').textContent = noteRevision === revision ? '✓ Saved locally' : 'Unsaved changes';
     return true;
   }).catch(error => {
+    clearTimeout(saving);
     $('#note-status').textContent = 'Unsaved changes. ' + error.message;
     return false;
   });
@@ -814,10 +848,19 @@ async function flushNote() {
 window.addEventListener('beforeunload', event => {
   if (workspaceOpen && !locking && noteRevision !== savedRevision) event.preventDefault();
 });
+let saveFeedback;
 $('#save-note').addEventListener('click', () => {
   if (!planClientId&&currentSession?.visit.finalized) return;
   if (!noteRevision && (planClientId || !currentSession.note_updated)) markDirty();
-  flushNote().then(saved=>{if (saved) checkpoint=true;});
+  flushNote().then(saved=>{
+    if(!saved)return;
+    checkpoint=true;
+    const button=$('#save-note');
+    button.innerHTML=renderIcon('check');
+    highlight(button);
+    clearTimeout(saveFeedback);
+    saveFeedback=setTimeout(()=>{button.innerHTML=renderIcon('save');},1100);
+  });
 });
 document.addEventListener('keydown', event => {
   if (workspaceOpen && !$('dialog[open]') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && view === 'notes' && (currentSession || planClientId)) {
@@ -980,6 +1023,7 @@ async function reloadData() {
 }
 
 async function submitDialog(form, action) {
+  const busy=setTimeout(()=>form.setAttribute('aria-busy','true'),350);
   showFormError(form);
   const buttons = Array.from(form.querySelectorAll('button'));
   for (const button of buttons) button.disabled = true;
@@ -992,6 +1036,8 @@ async function submitDialog(form, action) {
     showFormError(form, error.message);
   } finally {
     dialog?.removeEventListener('cancel', preventClose);
+    clearTimeout(busy);
+    form.removeAttribute('aria-busy');
     for (const button of buttons) button.disabled = false;
   }
 }
@@ -1055,6 +1101,7 @@ appointmentForm.addEventListener('submit', event => {
       await reloadData();
       appointmentDialog.close();
       clients.show(newId);
+      highlight($('#client-results .profile-title'));
       notify(client.id ? 'Client profile saved.' : 'Client profile created.');
       return;
     }
@@ -1155,8 +1202,16 @@ $('#schedule-session').addEventListener('click', async () => {
   openAppointment(null, planClientId ?? currentSession.patient_id);
 });
 
+let themeTimer;
 function applyPreferences(theme, accent, font=settings.elements.font.value) {
-  document.documentElement.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'studio' : 'light') : theme;
+  const root=document.documentElement;
+  const resolved=theme==='system'?(systemTheme.matches?'studio':'light'):theme;
+  if(workspaceOpen&&enabled()&&root.dataset.theme!==resolved){
+    root.classList.add('changing-theme');
+    clearTimeout(themeTimer);
+    themeTimer=setTimeout(()=>root.classList.remove('changing-theme'),240);
+  }
+  root.dataset.theme=resolved;
   document.documentElement.dataset.accent = accent;
   document.documentElement.dataset.font = font || defaultFont;
 }
@@ -1197,6 +1252,7 @@ installFinder({$,api,studio,navigate,notify,notifications,taskPanels,current:()=
     }
     if(kind==='Resources')return practice.openResources(client,id,client===null);
     await navigate('clients',client);
+    highlight($('#client-results .profile-title'));
     if(kind==='Payments' && view==='clients')clients.reviewBill(id);
   }
 });
@@ -1249,8 +1305,8 @@ settings.elements.defaultFee.addEventListener('keydown',event=>{
   }
 });
 const { theme: defaultTheme, accent: defaultAccent } = document.documentElement.dataset;
-function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace, texture }) {
-  studio.load(workspace,texture);
+function loadAppearance({ theme = defaultTheme, accent = defaultAccent, calendarTasks = 'on', font, workspace, texture, motion }) {
+  studio.load(workspace,texture,motion);
   studio.prefs[accentKey(theme)]=accent;
   weekScroll=undefined;
   weekly=studio.prefs.layoutWeek==='on';
@@ -1463,6 +1519,7 @@ const protection=createProtection({$,api,submitDialog,notify,getStatus:()=>secur
 });
 
 function hideWorkspace() {
+  stopMotion();
   desk.reset();
   endAppointmentDrag();
   CSS.highlights?.delete('found');
@@ -1644,8 +1701,8 @@ document.addEventListener('click', event => {
 });
 
 function moveMonth(direction) {
-  if (weekly) return selectDay(shift(selectedDay,7*direction));
-  selectDay(shift(selectedDay,0,direction));
+  selectDay(weekly?shift(selectedDay,7*direction):shift(selectedDay,0,direction));
+  if(!draggedAppointment)enter(monthGrid,direction*7,0);
 }
 $('#prev').addEventListener('click', () => moveMonth(-1));
 $('#toggle-agenda').onclick=()=>studio.change('agenda',studio.prefs.agenda==='on'?'off':'on');

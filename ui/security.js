@@ -1,4 +1,5 @@
 import { renderIcon } from './icons.js';
+import { stopMotion } from './motion.js';
 
 export async function copyText(text) {
   if (!window.wallflower) return navigator.clipboard.writeText(text);
@@ -83,7 +84,7 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
   recovery.onclose=()=>{$('#recovery-code').textContent='';};
   saved.onchange=()=>{$('#finish-recovery').disabled=!saved.checked;};
   $('#copy-key').onclick=async()=>{
-    try { await copyText($('#recovery-code').textContent);$('#copy-key').textContent='Copied'; }
+    try { await copyText($('#recovery-code').textContent);$('#copy-key').textContent='✓ Copied'; }
     catch { $('#copy-key').textContent='Select key manually'; }
   };
   $('#finish-recovery').onclick=()=>{
@@ -177,7 +178,7 @@ export function createProtection({$,api,submitDialog,notify,getStatus,setStatus,
   function toggle() {
     if (!isOpen()) return;
     if (shield.open) shield.close();
-    else shield.showModal();
+    else {stopMotion();shield.showModal();}
   }
   shield.oncancel=event=>event.preventDefault();
   $('#shield-now').onclick=$('#unshield').onclick=toggle;

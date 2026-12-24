@@ -58,7 +58,11 @@ function writeMetadata(path,data) {
 function lockAppearance(store) {
   const {theme,accent,font,workspace}=store.getAppearance();
   const appearance={theme,accent,font};
-  if(theme==='warm' && workspace)appearance.texture=JSON.parse(workspace).texture;
+  if(workspace){
+    const {texture,motion}=JSON.parse(workspace);
+    if(theme==='warm')appearance.texture=texture;
+    if(motion==='on')appearance.motion='on';
+  }
   return appearance;
 }
 function plaintext(file) {
@@ -179,8 +183,9 @@ export function openVault(file) {
     get ready(){return !!meta;},
     get options(){return {idle:5,minimize:false,capture:!store,clipboard:60,...options};},
     status() {
-      const {theme,accent,font,texture}=meta?.appearance ?? {};
+      const {theme,accent,font,texture,motion}=meta?.appearance ?? {};
       const appearance={theme,accent,font};
+      if(motion==='on')appearance.motion='on';
       if(theme==='warm' && Number.isInteger(texture) && texture>=0 && texture<=100)appearance.texture=texture;
       return {setup:legacy?'upgrade':meta?null:'new',hasPassword:!!(meta || legacy?.digest),
         appearance,hello:meta?.hello?.id};

@@ -1,0 +1,88 @@
+/* Keep the interactive targets stationary. Only the icon or surface gives way. */
+:root { --settle:cubic-bezier(.2,.75,.25,1) }
+@keyframes wf-arrive { from { opacity:.62; translate:0 3px } }
+@keyframes wf-dialog { from { opacity:.55; scale:.985 } }
+@keyframes wf-bloom { from { opacity:.45; scale:.89; rotate:-9deg } }
+@keyframes wf-check { from { clip-path:inset(100% 0 0 0) } to { clip-path:inset(0) } }
+@keyframes wf-inset { from { opacity:.5; translate:var(--side,8px) 0 } }
+@keyframes wf-load { to {rotate:360deg} }
+@keyframes wf-bars { from {scale:.12 1} }
+@keyframes wf-fade { from {opacity:.3} }
+
+form[aria-busy=true] button.primary:disabled::after {
+  content:""; width:12px; height:12px; border:2px solid currentColor;
+  border-right-color:transparent; border-radius:50%; flex:none;
+}
+.rail button[aria-current=page] {position:relative}
+.rail button[aria-current=page]::after {
+  content:""; position:absolute; left:-1px; width:3px; height:55%; border-radius:3px;
+  background:var(--tone); pointer-events:none;
+}
+[data-navigation=compact] .rail button[aria-current=page] {box-shadow:none}
+.directory-row:hover {background-color:var(--hover)}
+.pay-row span>svg {display:inline-block;vertical-align:middle;margin-right:4px}
+#settings-form label.calendar-option>input[type=checkbox] {
+  appearance:none; display:grid; align-items:center; width:31px; height:18px;
+  border-radius:12px; background:var(--muted); padding:3px; border:0; flex:none;
+}
+#settings-form label.calendar-option>input[type=checkbox]:checked {background:var(--tone)}
+#settings-form label.calendar-option>input[type=checkbox]::before {
+  content:"";width:12px;height:12px;background:var(--panel);border-radius:50%;
+}
+#settings-form label.calendar-option>input[type=checkbox]:checked::before {
+  translate:13px 0; background:var(--on-accent);
+}
+@media(forced-colors:active){
+  #settings-form label.calendar-option>input[type=checkbox] {appearance:auto}
+  #settings-form label.calendar-option>input[type=checkbox]::before {content:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=on]){
+    & button:not(:disabled),& .directory-row,& .task-grip,& .editor-toolbar {
+      transition:background-color 120ms,border-color 120ms,color 120ms,opacity 140ms,scale 85ms;
+    }
+    & :is(.primary,.quiet,.icon-button,.layout-choice button):enabled:active {scale:.98}
+    & :is(.icon-button,.quiet):enabled:hover {background-color:var(--soft)}
+    & .calendar-option input::before {transition:translate 150ms var(--settle)}
+    & .calendar-option input {transition:background-color 150ms}
+    & .panel-tab svg {transition:transform 170ms var(--settle)}
+    & .brand .flower {transition:rotate 180ms var(--settle)}
+    & .brand:hover .flower {rotate:6deg}
+    & :is(.lock-panel,#welcome-intro,.app-header .brand) .flower {animation:wf-bloom 310ms var(--settle)}
+    & dialog[open]:not(#screen-shield) {animation:wf-dialog 170ms var(--settle)}
+    & dialog[open]:not(#screen-shield)::backdrop {animation:wf-fade 130ms}
+    & :is(#key-help,#workspace-tour) {transition:opacity 110ms,display 110ms allow-discrete,overlay 110ms allow-discrete}
+    & :is(#key-help,#workspace-tour):not([open]) {opacity:0;pointer-events:none}
+    & :is([popover]:popover-open,.task-options,.profile-options,.alert-menu,.pay-detail,#task-preview,.matches,.alert-undo) {
+      animation:wf-arrive 140ms var(--settle);
+    }
+    & #button-tip:popover-open {animation:wf-fade 110ms}
+    & :is(#day-panel,#client-panel,#note-reference):not([hidden]) {animation:wf-inset 180ms var(--settle)}
+    & #client-panel {--side:-8px}
+    & :is(#welcome-form section,#profile-fields,#setup-password,.tour-layout section):not([hidden]) {animation:wf-arrive 150ms var(--settle)}
+    & details[open]>:not(summary) {animation:wf-arrive 140ms var(--settle)}
+    & .task-items .task-row input:checked::before {animation:wf-check 115ms ease-out}
+    & .task-row textarea {transition:color 120ms}
+    & .task-row input:checked + textarea:not(:focus) {
+      background-image:linear-gradient(currentColor,currentColor);background-repeat:no-repeat;
+      background-position:left 16px;background-size:0 1px;
+    }
+    & .task-items input:checked + textarea:not(:focus) {text-decoration:none}
+    & :is(.journal-texture,#history-query,#selection-tools,#schedule-fields,#search-results):not([hidden]) {animation:wf-arrive 145ms var(--settle)}
+    & .accent-options input:checked+.swatch {animation:wf-dialog 140ms var(--settle)}
+    & #calendar:not(.moving) .now-line {transition:top 200ms linear}
+    & #calendar .dragging,& .move-preview {box-shadow:0 4px 12px color-mix(in srgb,var(--ink) 14%,transparent)}
+    & .move-preview {transition:border-color 80ms,background-color 80ms}
+    & #notes.writing .editor-toolbar:not(:hover,:focus-within) {opacity:.84}
+    & .payment-bars.revealing progress {transform-origin:left;animation:wf-bars 210ms var(--settle)}
+    & form[aria-busy=true] button.primary:disabled::after {animation:wf-load .85s linear infinite}
+    /* The Windows preload reads root colors immediately. Keep the native
+       caption and its adjoining header out of the workspace crossfade. */
+    &.changing-theme:not(.windows-overlay),
+    &.changing-theme:not(.windows-overlay) .app-header,
+    &.changing-theme :is(body,.workspace,.rail,.view,.panel,.dialog-body,dialog,.settings-menu,fieldset,input,select) {
+      transition:background-color 210ms,border-color 210ms,color 210ms;
+    }
+  }
+}
+:root[data-motion=on] *::before,:root[data-motion=on] *::after {animation:none!important;transition:none!important}

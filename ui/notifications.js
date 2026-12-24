@@ -1,5 +1,6 @@
 import { timeLabel } from './schedule.js';
 import { renderIcon } from './icons.js';
+import {animate,highlight,reflow} from './motion.js';
 const options = [
   ['sessions','Upcoming sessions','lead',[5,10,15,30,60],'min before'],
   ['overlaps','Appointment overlaps'],
@@ -213,8 +214,10 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
     const focus=panel.contains(document.activeElement)?document.activeElement:null;
     const key=focus?.closest('[data-key]')?.dataset.key;
     const scroll=panel.scrollTop;
+    const settle=panel.firstChild&&!hidden?reflow(panel,'.alert-row','key'):null;
     panel.innerHTML=markup;
     panel.scrollTop=scroll;
+    settle?.();
     if(focus?.matches('input'))panel.querySelector('input')?.focus({preventScroll:true});
     else if(focus?.dataset.group)panel.querySelector('[data-group="'+focus.dataset.group+'"]')?.focus({preventScroll:true});
     else if (focus?.dataset.alert) {
@@ -237,7 +240,10 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
       (!i.other || byAppointment(i.other)) && !(hidden && ['unpaid','partial','fee'].includes(i.kind)));
     const count=items.filter(unread).length;
     for (const badge of document.querySelectorAll('.alert-count')) {
+      const increased=count>Number(badge.dataset.count);
+      badge.dataset.count=count;
       badge.hidden=!count;
+      if(increased)animate(badge,[{scale:1},{scale:1.1},{scale:1}],170);
       badge.textContent=count>99?'99+':String(count);
       badge.closest('button').setAttribute('aria-label',(badge.closest('button')===quick?'Quick notifications':'Notifications')+', '+count+' unread');
     }
@@ -262,7 +268,8 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
         summary.textContent=message;
         summary.hidden=false;
       }else notify(message,()=>open({kind:'inbox'}),'Open inbox');
-    } else if (lastDue && !feed.muted && due.some(i=>!lastDue.has(i.key)) && inbox.hidden && !shown()) {
+    } else if (lastDue && !feed.muted && due.some(i=>!lastDue.has(i.key)) && inbox.hidden && !shown() && $('#notice').hidden) {
+      // A reminder refresh after a save must not replace confirmation or Undo.
       notify('New reminders in Notifications.');
     }
     lastDue=new Set(due.map(i=>i.key));
@@ -406,6 +413,7 @@ export function createNotifications({$,escape,api,money,getData,notify,open,isOp
       render();
       const row=[...inbox.querySelectorAll('[data-key]')].find(r=>r.dataset.key===key);
       row?.scrollIntoView({block:'center'});
+      highlight(row);
       row?.querySelector('button')?.focus();
     },
     view(){menu=null;close();render();if(!inbox.hidden) refresh();},
