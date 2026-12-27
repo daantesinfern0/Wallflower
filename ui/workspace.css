@@ -8,8 +8,18 @@
 #welcome-intro h3 {font-size:1.36rem}
 #welcome-form .dialog-body {padding:24px}
 #welcome-appearance {gap:12px}
-#welcome-appearance .theme-options label {padding:7px}
-#welcome-appearance .theme-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#welcome-appearance {container:setup / inline-size}
+#welcome-appearance .theme-options label {padding:8px;overflow-wrap:anywhere}
+#welcome-appearance .theme-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#welcome-appearance .accent-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#welcome-appearance .accent-options label {padding:8px 4px;text-align:center;overflow-wrap:anywhere}
+@container setup (width < 32rem) {
+  #welcome-appearance .theme-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container setup (width < 22rem) {
+  #welcome-appearance .theme-options {grid-template-columns:1fr}
+  #welcome-appearance .accent-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #welcome-appearance .system-theme {grid-column:1/-1;justify-self:start}
 @media(max-width:650px) {
   #welcome-appearance .theme-options {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -123,9 +133,9 @@ dialog.guided[open],.tour-layout {display:grid;grid-template-columns:198px minma
   .setup-progress {display:none}
   #recovery-dialog.guided>:not(.setup-progress) {grid-column:1}
   .tour-layout nav {flex-direction:row;flex-wrap:wrap;padding:8px;gap:2px;border:0}
-  .tour-layout nav button {padding:6px}
+  .tour-layout nav button {padding:8px}
   .tour-layout section,#therapist-dialog.guided .dialog-body,#welcome-dialog .dialog-body {padding:16px}
-  .guided .dialog-footer,#workspace-tour .dialog-footer {padding:10px}
+  .guided .dialog-footer,#workspace-tour .dialog-footer {padding:12px 16px}
 }
 @media(max-width:480px){
   #welcome-appearance .theme-options,.guided .form-row {grid-template-columns:1fr}

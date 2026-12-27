@@ -76,10 +76,12 @@
   .payment-columns.by-date { grid-template-columns:minmax(0,1fr); }
   #payments .pay-day { padding:5px; }
 }
-@container (max-width:720px) {
-  .payment-columns { grid-template-columns:minmax(0,1fr); gap:12px; }
+@container (width < 52rem) or (max-width:720px) {
   .payment-cards { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:12px; }
   .payment-cards>:nth-child(3) { padding-left:0; border-left:0; }
+}
+@container (max-width:720px) {
+  .payment-columns { grid-template-columns:minmax(0,1fr); gap:12px; }
   .pay-row { grid-template-columns:1fr 1fr .8fr .9fr 16px; }
   .pay-row .pay-via { display:none; }
   #register-query { margin:0; }

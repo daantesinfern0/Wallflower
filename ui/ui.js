@@ -716,7 +716,10 @@ function updateView(next, clientId) {
 
 function noteHeading(session){
   $('#note-title').textContent=byClient(session.patient_id)?.name||session.title;
-  $('#note-date').textContent=sessionDate(session)+' · '+session.title+(session.cancelled?' · Removed from calendar':'');
+  const when=document.createElement('span');
+  when.className='session-when';
+  when.textContent=sessionDate(session);
+  $('#note-date').replaceChildren(when,' · '+session.title+(session.cancelled?' · Removed from calendar':''));
 }
 let taskMidnight;
 function openTaskLists() {

@@ -3,9 +3,10 @@
 #month-grid,.agenda {font-variant-numeric:tabular-nums}
 .calendar-header .layout-choice {padding:3px;border-radius:8px}
 .calendar-header .layout-choice button {padding:6px 11px}
-.calendar-toolbar {position:relative;padding:12px var(--pad);gap:8px}
-.calendar-toolbar .search {width:clamp(138px,29%,235px)}
-.month-controls h2 {min-width:0;font-size:1.28rem}
+.calendar-toolbar {position:relative;padding:12px var(--pad);gap:8px;flex-wrap:wrap}
+.calendar-toolbar .search {width:clamp(8rem,29%,236px);min-width:0;min-height:36px}
+.month-controls {gap:8px;flex-wrap:wrap}
+.month-controls h2 {min-width:0;font-size:1.28rem;text-wrap:balance}
 
 #calendar [data-hue] {
   --session:light-dark(oklch(from var(--tone) .43 .115 calc(h + var(--rotation))),
@@ -98,23 +99,30 @@
 .appointment summary svg {width:15px;color:var(--muted);align-self:center}
 .appointment[open]:not(.finished) summary svg {transform:rotate(90deg)}
 .appointment[open] {opacity:1}
-.session-details {padding:10px;display:grid;gap:10px;overflow-wrap:anywhere}
+.session-details {padding:12px;display:grid;gap:12px;overflow-wrap:anywhere}
 .appointment-actions {justify-content:flex-start}
-.agenda .free-time {display:flex;align-items:center;gap:7px;color:var(--task-ink);padding:9px 5px;
+.agenda .free-time {display:flex;align-items:center;gap:8px;color:var(--task-ink);padding:8px 4px;
   font-size:.84rem;border:0;text-align:left}
 .free-time::after {content:"";flex:1;border-top:1px dashed var(--line)}
 .free-time svg {width:14px}
 .agenda .removed {font-size:.88rem;color:var(--muted);padding:10px 4px}
 .removed summary {cursor:pointer}
 @container planner (max-width:610px) {
-  .calendar-header {padding:10px;gap:6px}
+  .calendar-header {padding:12px;gap:8px}
   .calendar-header h1 {font-size:1.4rem}
-  .calendar-toolbar {padding-left:10px}
+  .calendar-toolbar {padding-inline:12px}
   .day {padding-inline:3px}
-  .calendar-header .pro-actions {gap:5px}
+  .calendar-header .pro-actions {gap:4px}
   .month-controls {gap:4px}
   .month-controls h2 {font-size:1.12rem}
   .day-top:has(.task-pill)+.day-add {left:57%}
+}
+@container planner (width < 30rem) {
+  .calendar-toolbar .search {width:100%;max-width:none}
+}
+@container planner (width < 40rem) {
+  .month-grid .event-pill {padding-inline:2px}
+  .month-grid .event-pill .event-name {display:none}
 }
 @media(max-width:790px) {
   #calendar {grid-template-rows:minmax(490px,76dvh) auto}

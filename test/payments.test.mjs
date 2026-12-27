@@ -12,6 +12,11 @@ const report = (appointments,month,currency='INR',now='2026-12-16T11:00') =>
   paymentReport(data(appointments),month,currency,new Date(now));
 const sum = (rows,field) => rows.reduce((total,row)=>total+row[field],0);
 
+test('comparison dates keep the year when the previous month crosses January',()=>{
+  assert.equal(reportLabels(report([],'2026-12')).prior,'vs 1–16 Nov');
+  assert.equal(reportLabels(report([],'2026-01','INR','2026-01-16T11:00')).prior,'vs 1–16 Dec 2025');
+});
+
 test('register, daily receipts, refunds and outstanding rows reconcile to the same statement',()=>{
   const appointments=[
     session('2026-11-30',8000,[payment('2026-11-30',1000),payment('2026-12-02',2000)]),

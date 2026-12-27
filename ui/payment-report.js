@@ -136,7 +136,8 @@ export function reportLabels(r) {
   const date = day => new Date(day+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   const change = (a,b,format) => (a===b ? 'No change' : (a>b ? '+' : '−')+format(Math.abs(a-b)));
   const range = day => (day.endsWith('-01') ? '' : '1–') + date(day);
-  const prior = 'vs '+range(r.priorThrough);
+  const priorRange = range(r.priorThrough);
+  const prior = 'vs '+(r.priorThrough.slice(0,4)===r.through.slice(0,4) ? priorRange.replace(/ \d{4}$/, '') : priorRange);
   return { cash, date, prior, receiptsDelta:change(r.received,r.priorReceived,cash),
     sessionsDelta:change(r.sessions,r.priorSessions,String),
     range:range(r.through),

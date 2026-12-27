@@ -211,6 +211,12 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .text-button { border: 0; padding: 2px 0; color: var(--danger); text-decoration: underline; }
 .task-lists { display: grid; grid-template-columns: minmax(0,3fr) minmax(320px,2fr); gap: 16px; }
 .task-panel { display: flex; flex-direction: column; }
+/* Share the taller heading when either set of date controls wraps. */
+@media (width > 790px) {
+  #tasks { grid-template-rows:auto auto minmax(0,1fr); row-gap:0; }
+  #tasks .task-panel { display:grid; grid-row:span 3; grid-template-rows:subgrid; grid-template-columns:minmax(0,1fr); row-gap:0; }
+}
+.task-controls { flex-wrap:wrap; }
 .task-panel.receiving { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); background: var(--soft); }
 .task-panel .section-header { flex-wrap: wrap; }
 .task-controls, .task-form { display: flex; align-items: center; gap: 8px; }
@@ -224,7 +230,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .task-form .icon-button { color:var(--tone); }
 .task-scroll { overflow:auto; min-height:0; flex:1; padding:0 var(--pad) 12px; }
 .task-items { margin:0; padding:0; list-style:none; }
-.task-row { display:grid; grid-template-columns:16px 20px minmax(0,1fr) 32px; align-items:start; column-gap:8px; padding:8px 0; border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent); }
+.task-row { display:grid; grid-template-columns:16px 18px minmax(0,1fr) 32px; align-items:start; column-gap:8px; padding:8px 0; border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent); }
 .task-row:not(:hover,:focus-within) .task-grip { opacity:.42; }
 .task-options,.task-meta { grid-column:3/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .task-meta:not(:has(button:not([hidden]))) { display:none; }
@@ -388,7 +394,9 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 #client-archived { display: flex; gap: 7px; align-items: center; }
 .payment-entry { display: grid; grid-template-columns: 1fr 1.25fr 1.2fr auto; gap: 6px; margin-bottom: 8px; align-items: end; }
 #appointment-dialog { width:min(660px,94vw); }
-#appointment-dialog :is(.dialog-body,.form-row) { row-gap:8px; }
+#appointment-dialog :is(.dialog-body,.form-row) { row-gap:12px; }
+#appointment-dialog .dialog-footer { border-top:1px solid var(--line); }
+#appointment-dialog .form-row { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
 .dialog-body :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select) { min-height:36px; }
 :is(.section-header,.calendar-toolbar,.dialog-footer) :is(.primary,.quiet):not(.icon-button) { min-height:36px; }
 :is(.section-header,.dialog-footer) .compact:not(.icon-button) { min-height:32px; }

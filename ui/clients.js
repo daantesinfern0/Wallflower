@@ -70,14 +70,19 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
     .filter(Boolean).join(' · ');
   const action=(attr,label,icon='',only=false)=>`<button class="${only?'icon-button':'quiet compact'}" ${attr}
     ${only?'title="'+label+'" aria-label="'+label+'"':''}>${icon?renderIcon(icon):''}${only?'':label}</button>`;
-  const identity=(c,extra='')=>`<span class="client-identity">${discreet()?'':avatar(c)}
-    <span><strong>${escape(discreet()?c.id:c.name)}</strong>
-    <small>${escape([discreet()?'':c.id,c.archived?'Archived':c.care.status||'Active',extra].filter(Boolean).join(' · '))}</small></span></span>`;
+  function identity(c,extra='',desk=false){
+    const masked=discreet(), status=c.archived?'Archived':c.care.status||'Active';
+    const details=[masked?'':c.id,status,desk?'':extra].filter(Boolean);
+    return `<span class="client-identity">${masked?'':avatar(c)}
+      <span><strong>${escape(masked?c.id:c.name)}</strong>
+      <small>${desk?details.map(value=>'<span>'+escape(value)+'</span>').join(' '):escape(details.join(' · '))}</small>
+      ${desk?'<small>'+escape(extra)+'</small>':''}</span></span>`;
+  }
   const pin=c=>action('data-pin="'+escape(c.id)+'" aria-pressed="'+!!c.care.pinned+'"',c.care.pinned?'Unpin client':'Pin client','pin',true);
   function summary(r,desk){
     const c=r.client, next=r.next?sessionDate(r.next):'Unscheduled';
     const due=allSums(r,'due');
-    const label=desk?identity(c,next):identity(c)+`<span>${next}</span><span>${date(r.latest)}</span>
+    const label=desk?identity(c,next,true):identity(c)+`<span>${next}</span><span>${date(r.latest)}</span>
       <span class="${!privateMode()&&due?'amount-due':'muted'}">${privateMode()?r.count:due?due+' due':r.totals.size?'Settled':'—'}</span>${renderIcon('right')}`;
     return `<div class="directory-row">${pin(c)}<button class="client-summary" data-client="${escape(c.id)}"
       ${desk?'aria-pressed="'+(c.id===selected)+'"':''}>${label}</button></div>`;
@@ -171,7 +176,8 @@ export function createClients({ $, escape, avatar, empty, displayDate, sessionDa
     for(const button of document.querySelectorAll('[data-layout]'))
       button.setAttribute('aria-pressed',String(button.dataset.layout===layout()));
     $('#client-discreet').setAttribute('aria-pressed',String(discreet()));
-    search.placeholder=discreet()?'Search by ID or date':hidden?'Search by name, ID or session':'Search by name, ID, contact or session';
+    search.placeholder=discreet()?'ID or date':'Search clients';
+    search.title=discreet()?'Search by ID or date':hidden?'Search by name, ID or session':'Search by name, ID, contact or session';
     if(hidden && filter.value==='due')filter.value='';
     if(hidden && sort.value==='balance')sort.value='updated';
     filter.querySelector('[value=due]').hidden=sort.querySelector('[value=balance]').hidden=hidden;

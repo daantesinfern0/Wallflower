@@ -50,7 +50,7 @@
     </main>
     <template id="task-panel">
       <header class="section-header">
-        <div><h1></h1><span class="task-count muted" aria-live="polite"></span><p class="task-date muted" aria-live="polite"></p></div>
+        <div class="task-heading"><div class="task-title"><h1></h1><span class="task-count muted" aria-live="polite"></span></div><p class="task-date muted" aria-live="polite"></p></div>
         <div class="task-controls">
           <button class="quiet compact task-history" type="button">History</button>
           <button class="quiet compact task-current" hidden></button>
@@ -112,7 +112,7 @@
             </div>
             <button id="today" class="quiet">Today</button>
           </div>
-          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Find a session"></label>
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Search clients or sessions" placeholder="Search"></label>
         </div>
         <button class="panel-tab" id="toggle-agenda" aria-controls="day-panel" aria-label="Hide daily schedule" aria-expanded="true" data-icon="right"></button>
         <div id="month-grid" class="month-grid"></div>
@@ -229,7 +229,7 @@
         </div>
       </header>
       <div class="client-tools">
-        <label class="search"><span data-icon="search"></span><input id="client-search" type="search" autocomplete="off" aria-label="Search clients and sessions" placeholder="Search by name, ID, contact or session"></label>
+          <label class="search"><span data-icon="search"></span><input id="client-search" type="search" autocomplete="off" aria-label="Search clients and sessions" placeholder="Search clients"></label>
         <select id="client-filter" aria-label="Filter clients"><option value="">All clients</option>
           <optgroup label="Follow-ups"><option value="today">Today’s clients</option><option value="upcoming">Upcoming sessions</option>
             <option value="missing">Missing notes</option><option value="due">Balance due</option>

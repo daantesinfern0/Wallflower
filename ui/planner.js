@@ -107,7 +107,7 @@ export function paintPlanner(grid,key,days,prefs,weekly,selected,today,client,es
     const overtime=s.start<prefs.from||s.end>prefs.to;
     return '<'+tag+' class="event-pill'+(overtime?' overtime':'')+(completed(s)?' finished':'')+'" '+
       'data-hue="'+typeHue(sessionType(s))+'" data-drag-appointment="'+s.id+'" '+position+' title="'+escape(info)+'" aria-label="'+escape(info)+'">'+
-      '<time>'+(completed(s)?'✓ ':'')+time(s.start)+'</time> '+escape(name.trim().split(/\s+/)[0])+(weekly?'<span class="resize-edge" title="Drag to change end time" aria-hidden="true"></span>':'')+'</'+tag+'>';
+      '<time>'+(completed(s)?'✓ ':'')+time(s.start)+'</time> <span class="event-name">'+escape(name.trim().split(/\s+/)[0])+'</span>'+(weekly?'<span class="resize-edge" title="Drag to change end time" aria-hidden="true"></span>':'')+'</'+tag+'>';
   }
   for(const d of days){
     const {day,blocked,sessions:items}=d;
