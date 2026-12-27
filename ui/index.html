@@ -269,7 +269,7 @@
     </main>
     <main id="settings" class="view" hidden>
       <aside class="settings-menu"><h2>Settings</h2>
-        <label class="search"><span data-icon="search"></span><input id="settings-find" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off"></label>
+        <label class="search"><span data-icon="search"></span><input id="settings-find" type="search" aria-label="Search settings" placeholder="Search" autocomplete="off"></label>
         <div id="settings-results" hidden></div>
         <nav aria-label="Settings categories"></nav>
         <p class="muted" role="status" id="settings-match"></p>
@@ -317,7 +317,7 @@
           </fieldset>
           <fieldset data-group="Appearance">
             <legend>Typography</legend>
-            <select name="font" aria-label="Font pairing"></select>
+            <label class="font-choice">Font pairing<select name="font"></select></label>
           </fieldset>
           <fieldset data-group="Calendar">
             <legend>Calendar</legend>

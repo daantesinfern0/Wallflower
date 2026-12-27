@@ -194,7 +194,7 @@ export function setupStudio($,save) {
     for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.category===name?'page':'false');
     for(const b of blocks)b.hidden=b.dataset.group!==name;
     sample.hidden=!['Notes','Appearance','Accessibility'].includes(name);
-    if(name==='Appearance')form.elements.font.after(sample);
+    if(name==='Appearance')form.elements.font.closest('.font-choice').after(sample);
     else form.append(sample);
     $('#settings-title').textContent=name;
     $('#settings-status').textContent='';

@@ -213,18 +213,18 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .task-panel { display: flex; flex-direction: column; }
 .task-panel.receiving { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); background: var(--soft); }
 .task-panel .section-header { flex-wrap: wrap; }
-.task-controls, .task-form { display: flex; align-items: center; gap: 6px; }
+.task-controls, .task-form { display: flex; align-items: center; gap: 8px; }
 .task-controls .quiet { height: 32px; }
-.task-panel .section-header { flex:none; gap:6px; }
-.task-panel h1 { display:inline; font-size:1.65rem; }
-.task-count { margin-left:10px; font-size:.9rem; }
-.task-form { margin:0 16px 6px; padding:3px 6px 3px 12px; background:var(--surface); border-radius:6px; color:var(--tone); }
+.task-panel .section-header { flex:none; gap:8px; }
+.task-panel h1 { display:inline; }
+.task-count { margin-left:8px; font-size:.93rem; }
+.task-form { margin:0 var(--pad) 8px; padding:4px 8px 4px 12px; background:var(--surface); border-radius:6px; color:var(--tone); }
 .task-form input { flex:1; min-width:0; padding:6px 2px; background:none; border-color:transparent; color:var(--ink); }
 .task-form input::placeholder { color:var(--muted); }
 .task-form .icon-button { color:var(--tone); }
-.task-scroll { overflow:auto; min-height:0; flex:1; padding:0 14px 12px; }
+.task-scroll { overflow:auto; min-height:0; flex:1; padding:0 var(--pad) 12px; }
 .task-items { margin:0; padding:0; list-style:none; }
-.task-row { display:grid; grid-template-columns:18px 20px minmax(0,1fr) 32px; align-items:start; column-gap:6px; padding:10px 0; border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent); }
+.task-row { display:grid; grid-template-columns:16px 20px minmax(0,1fr) 32px; align-items:start; column-gap:8px; padding:8px 0; border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent); }
 .task-row:not(:hover,:focus-within) .task-grip { opacity:.42; }
 .task-options,.task-meta { grid-column:3/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .task-meta:not(:has(button:not([hidden]))) { display:none; }
@@ -253,7 +253,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 .task-row input[type=checkbox] { appearance: none; display: grid; place-items: center; margin: 7px 0; width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 4px; cursor: pointer; }
 .task-row input[type=checkbox]:checked { background: var(--tone); border-color: var(--tone); }
 .task-row input[type=checkbox]:checked::before { content: ""; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(40deg); }
-.task-row textarea { field-sizing: content; width: 100%; min-height: 32px; padding: 4px 0; font-size: 1.143rem; line-height: 24px; resize: none; border: 0; border-radius: 4px; background: transparent; }
+.task-row textarea { field-sizing: content; width: 100%; min-height: 32px; padding: 4px 0; font-size: 1.071rem; line-height: max(24px,1.4em); resize: none; border: 0; border-radius: 4px; background: transparent; }
 .task-row textarea:focus { background: var(--surface); }
 .task-row input[type=checkbox]:checked + textarea:not(:focus) { color: var(--muted); text-decoration: line-through; }
 #tasks .task-remove, #tasks .task-remove:hover { color:var(--danger); }
@@ -387,7 +387,11 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
 #session-fields { margin: 6px 0 0; display: grid; gap: 9px; padding-bottom: 0; min-width: 0; }
 #client-archived { display: flex; gap: 7px; align-items: center; }
 .payment-entry { display: grid; grid-template-columns: 1fr 1.25fr 1.2fr auto; gap: 6px; margin-bottom: 8px; align-items: end; }
-#appointment-dialog .dialog-footer { position: sticky; bottom: 0; }
+#appointment-dialog { width:min(660px,94vw); }
+#appointment-dialog :is(.dialog-body,.form-row) { row-gap:8px; }
+.dialog-body :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select) { min-height:36px; }
+:is(.section-header,.calendar-toolbar,.dialog-footer) :is(.primary,.quiet):not(.icon-button) { min-height:36px; }
+:is(.section-header,.dialog-footer) .compact:not(.icon-button) { min-height:32px; }
 #appointment-dialog .dialog-body { scroll-margin-bottom: 70px; }
 #appointment-dialog :is(input,select,textarea) { scroll-margin-bottom: 80px; }
 @media(max-width: 920px) {
@@ -400,8 +404,7 @@ svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColo
   .payment-entry,.fee-settings { grid-template-columns: 1fr 1fr; }
   .client-tools select { flex: 1 1 120px; }
 }
-#settings-form { padding: 0 24px 24px; max-width: 740px; }
-.security-settings { margin: 0 24px 28px; padding-top: 17px; border-top: 1px solid var(--line); max-width: 692px; display: grid; gap: 9px; }
+.security-settings { border-top: 1px solid var(--line); display: grid; }
 .security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #backup-health { background: var(--surface); border-radius: 10px; padding: 14px; display: grid; gap: 10px; overflow-wrap: anywhere; }
 #backup-state { color: var(--accent); }
@@ -449,9 +452,9 @@ input[type="radio"] { accent-color: var(--tone); }
 .notice { position: fixed; right: 24px; bottom: 19px; z-index: 2; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 5px 20px #0002; border-radius: 9px; max-width: min(420px, 85vw); }
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); padding: 0; box-shadow: 0 18px 80px #0004; }
 dialog::backdrop { background: #151a17a3; }
-.dialog-heading, .dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 17px; background: var(--surface); }
-.dialog-body { padding: 14px 17px; display: grid; gap: 9px; }
-.dialog-body label, .photo-control { display: grid; gap: 4px; min-width: 0; font-weight: 600; font-size: 0.857rem; align-content: start; }
+.dialog-heading, .dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px var(--pad); background: var(--surface); }
+.dialog-body { padding: var(--pad); display: grid; gap: 12px; }
+.dialog-body label, .photo-control { display: grid; gap: 4px; min-width: 0; font-weight: 600; font-size: .93rem; align-content: start; }
 .photo-control .text-button { font-size: 0.857rem; justify-self: start; }
 .dialog-body input, .dialog-body textarea, .dialog-body select { background: var(--panel); padding: 7px 8px; min-width: 0; width: 100%; font-size: 0.929rem; font-weight: 400; }
 .dialog-body input[type="file"] { padding: 4px; }
@@ -459,9 +462,9 @@ dialog::backdrop { background: #151a17a3; }
 #transfer-confirm input { width: 1em; height: 1em; flex: none; margin: 0; padding: 0; align-self: start; margin-top: .2em; }
 .dialog-body input[readonly] { background: var(--surface); color: var(--muted); }
 .dialog-body textarea { resize: vertical; }
-.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 16px; }
 .date-row { grid-template-columns: 1.2fr 1fr 1fr; }
-.dialog-footer { justify-content: flex-end; flex-wrap: wrap; }
+.dialog-footer { position: sticky; bottom: 0; z-index: 1; justify-content: flex-end; flex-wrap: wrap; }
 #delete-appointment, #delete-profile { margin-right: auto; }
 #delete-profile-dialog .dialog-body { gap: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 @media (max-width: 455px) {
@@ -472,8 +475,7 @@ dialog::backdrop { background: #151a17a3; }
 @media (max-width: 1050px) {
   .workspace { padding-inline: 12px; gap: 11px; grid-template-columns: 53px minmax(0, 1fr); }
   .split, .notes-side, .task-lists { gap: 11px; }
-  .task-form { margin-inline: 14px; }
-  .task-scroll { padding-inline: 10px; }
+  .task-panel { --pad: 16px; }
   .section-header, .calendar-toolbar { padding-inline: 14px; }
   .calendar-toolbar { flex-wrap: wrap; }
   .search { min-width: 145px; }
