@@ -1436,13 +1436,20 @@ for (const button of $$('[data-transfer]')) {
     showFormError(transferForm);
     $('#transfer-title').textContent = transferTitles[transferMode];
     $('#schedule-fields').hidden=!schedule;
-    if (schedule) for (const [name,value] of Object.entries(safety.status.options)) transferForm.elements[name].value=value;
+    if (schedule) {
+      const {oneDrive,folder,options}=safety.status;
+      const destination=transferForm.elements.destination;
+      destination.replaceChildren(...oneDrive.map(path=>new Option('OneDrive · '+path,path)),
+        new Option('Choose a folder…',''));
+      if (folder || oneDrive.length>1) destination.value=oneDrive.includes(folder)?folder:'';
+      for (const [name,value] of Object.entries(options)) transferForm.elements[name].value=value;
+    }
     for (const [id, visible] of [['transfer-pass',backup || restore || verify],['transfer-repeat',backup],['transfer-file',restore&&!safety.status?.desktop],['transfer-confirm',restore]]) {
       const label = $('#'+id);
       label.hidden = !visible;
       label.querySelector('input').required = visible;
     }
-    $('#transfer-help').textContent = schedule?'Choose a separate passphrase and keep it safe. Next, choose a folder for the first verified copy. Existing backups still need their original passphrases.':
+    $('#transfer-help').textContent = schedule?'Keep this separate passphrase somewhere accessible if you lose this computer. Older copies require their original passphrases.':
       verify?'Choose a backup to test in an isolated encrypted workspace. Your records will stay unchanged.':
       transferMode==='run-backup'?'Create and verify a copy in your automatic backup folder.':
       transferMode==='stop-backups'?'Remove the saved schedule and backup key from this workspace. Existing files stay in place.':
@@ -1473,7 +1480,10 @@ transferForm.addEventListener('submit', event => {
     if (['backup','restore','schedule','verify'].includes(transferMode)) body.passphrase = fields.passphrase.value;
     if (['backup','schedule'].includes(transferMode) && body.passphrase !== fields.repeat.value) throw new Error('Backup passphrases do not match.');
     if (safety.status?.desktop && ['backup','schedule','verify','restore','run-backup','stop-backups'].includes(transferMode)) {
-      if (transferMode==='schedule') for (const name of Object.keys(safety.status.options)) body[name]=Number(fields[name].value);
+      if (transferMode==='schedule') {
+        body.oneDrive=fields.destination.value;
+        for (const name of Object.keys(safety.status.options)) body[name]=Number(fields[name].value);
+      }
       if (transferMode==='restore') body.replace=fields.replace.checked;
       const result=await api(transferMode,'POST',body);
       if (result.cancelled) {transferDialog.close();return;}

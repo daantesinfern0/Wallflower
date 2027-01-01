@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { credential, readArchive } from './archive.mjs';
 import { localDay } from './ui/payment-report.js';
 import pkg from './package.json' with {type:'json'};
@@ -44,7 +44,17 @@ function prune(schedule,files) {
   });
 }
 
-export function backupService(vault,dataDir) {
+function oneDriveFolders(env) {
+  const roots=new Set([env.OneDriveConsumer,env.OneDriveCommercial,env.OneDrive]);
+  return [...roots].filter(root=>{
+    if (!root || !isAbsolute(root)) return false;
+    try { return statSync(root).isDirectory(); }
+    catch { return false; }
+  })
+    .map(root=>join(root,'Wallflower Backups'));
+}
+
+export function backupService(vault,dataDir,env=process.env) {
   let busy=false,worker;
   async function run(input) {
     const dir=mkdtempSync(join(dataDir,'check-'));
@@ -77,7 +87,7 @@ export function backupService(vault,dataDir) {
     const schedule=safety.get('schedule');
     return {
       ...safety.get('health',{}),checked:safety.get('checked'),busy,enabled:!!schedule,folder:schedule?.folder,
-      count:schedule?.files.length??0,next:schedule?.next,
+      oneDrive:oneDriveFolders(env),count:schedule?.files.length??0,next:schedule?.next,
       options:schedule?options(schedule):defaults,retention:safety.retention()
     };
   }
@@ -119,7 +129,13 @@ export function backupService(vault,dataDir) {
       if (action==='schedule') {
         const settings=options(body);
         if (body.password===body.passphrase) throw new Error('Use a separate passphrase for automatic backups.');
-        const folder=await choose('folder');
+        let folder=body.oneDrive;
+        if (folder) {
+          if (!oneDriveFolders(env).includes(folder)) throw new Error('OneDrive is unavailable. Check your account or choose another folder.');
+          if (!existsSync(folder)) mkdirSync(folder);
+        } else {
+          folder=await choose('folder');
+        }
         if (!folder || !active()) return {cancelled:true};
         const secret=await credential(body.passphrase);
         schedule={folder,secret,...settings,files:schedule?.folder===folder?schedule.files:[]};

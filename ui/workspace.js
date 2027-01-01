@@ -96,7 +96,7 @@ export function createWorkspaceTools({$,api,escape,notify,practice,studio,settin
   function backupStatus(){
     const {desktop,enabled}=safety.status;
     $('#welcome-backup-status').textContent=enabled?'Automatic backups are enabled. Your first copy has been verified.':
-      desktop?'Choose a folder and a separate backup passphrase. Wallflower will create and verify the first copy before enabling the schedule.':
+      desktop?'Choose OneDrive or another synced folder and a separate backup passphrase. Wallflower verifies the first copy before enabling the schedule.':
       'You can set up automatic backups in the desktop app under Settings → Backup & recovery.';
     $('#welcome-schedule').hidden=!desktop||enabled;
     next.textContent=enabled?'Continue':'Set up later';

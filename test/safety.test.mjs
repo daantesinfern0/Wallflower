@@ -88,6 +88,35 @@ test('history, deletion, ID reuse, linked records and expiration',t=>{
   assert.equal(s.getNote(id).html,'New');
 });
 
+test('OneDrive automatic copy restores into an independent workspace',async t=>{
+  const root=temporary(t);
+  async function workspace() {
+    const dir=temporary(t,()=>vault.close());
+    const vault=openVault(join(dir,'db.sqlite'));
+    const next=randomUUID();
+    await vault.setup({next,confirmation:next,profile:{name:'Example',practice:'Independent'}},()=>true);
+    await vault.unlock(next,()=>true);
+    return {vault,dir,next};
+  }
+  const source=await workspace();
+  const id=populate(source.vault.store);
+  const service=backupService(source.vault,source.dir,{OneDrive:root,OneDriveConsumer:root});
+  const oneDrive=join(root,'Wallflower Backups');
+  assert.deepEqual(service.status().oneDrive,[oneDrive]);
+  const passphrase=randomUUID();
+  const settings={...service.status().options,password:source.next,passphrase,oneDrive};
+  await assert.rejects(service.perform('schedule',{...settings,oneDrive:source.dir}),/unavailable/);
+  await service.perform('schedule',settings);
+  const {name}=await service.perform('run-backup');
+  source.vault.lock();
+  const target=await workspace();
+  const recovery=backupService(target.vault,target.dir,{});
+  assert.deepEqual(recovery.status().oneDrive,[]);
+  await recovery.perform('restore',{replace:true,passphrase},async()=>join(oneDrive,name));
+  assert.equal(target.vault.store.getNote(id).html,'Second');
+  assert.equal(recovery.status().enabled,false);
+});
+
 test('scheduled encrypted backup, verification, restart recovery, failure retry and restore',async t=>{
   const dir=temporary(t,()=>vault.close());
   const vault=openVault(join(dir,'db.sqlite'));

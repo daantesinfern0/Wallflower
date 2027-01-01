@@ -286,6 +286,7 @@ export function createNoteEditor(editor, onChange) {
 
   return {
     setContent(html, structured = false) {
+      editor.classList.toggle('treatment-plan', structured);
       editor.innerHTML = cleanNote(html, structured);
       const heading = editor.querySelector('.completed-sessions');
       if (heading) {

@@ -517,5 +517,40 @@ dialog::backdrop { background: #151a17a3; }
 .editor .ipm-grid td { height: 2em; }
 .editor .ipm-grid tr:nth-child(2):last-child td,
 .editor .ipm-grid:has(tr:nth-child(5)) tr:nth-child(2) td { height: 3.5em; }
-.editor .plan-question { margin: 1.1em 0 .45em; }
-.editor .plan-question + p { min-height: 2.5em; }
+/* Plan styling lives outside the editable HTML, including for saved plans. */
+.treatment-plan :is(h2,h3,h4) {
+  font:600 1em/1.35 var(--heading-font); letter-spacing:normal;
+  margin:16px 0 8px; text-wrap:pretty;
+}
+.treatment-plan h2 { font-size:1.25em; margin-top:24px; }
+.treatment-plan h3 { font-size:1.125em; margin-top:20px; }
+.treatment-plan > :first-child { margin-top:0; }
+.treatment-plan :is(h2,h3,h4) + :is(h3,h4) { margin-top:12px; }
+.treatment-plan p { margin:0 0 8px; }
+.treatment-plan .plan-question { margin:16px 0 8px; }
+.treatment-plan p:has(> br:only-child) { margin:0; }
+.treatment-plan .add-completed-session { font:500 .93rem/1.4 var(--body-font); }
+.treatment-plan table { margin:8px 0 16px; font:inherit; line-height:1.45; }
+.treatment-plan td { padding:8px 12px; vertical-align:top; }
+.treatment-plan td > :last-child { margin-bottom:0; }
+.treatment-plan td:first-child:nth-last-child(2) { width:30%; font-weight:500; }
+.treatment-plan table:not(.ipm-grid) tr:first-child:has(> td:nth-child(3)),
+.treatment-plan table:has(> tbody > tr:only-child > td:only-child) {
+  background:var(--surface); font-weight:600;
+}
+/* A one-cell MSE title and its following table form one visual group. */
+.treatment-plan table:has(> tbody > tr:only-child > td:only-child):has(+ table) { margin:16px 0 -1px; }
+.treatment-plan table:has(> tbody > tr:only-child > td:only-child) + table { margin-top:0; }
+.treatment-plan label:has(input[type=checkbox]) {
+  align-items:center; gap:8px; margin:2px 12px 2px 0; max-width:100%; vertical-align:middle;
+}
+.treatment-plan input[type=checkbox] { flex:none; width:1em; height:1em; }
+.treatment-plan table:not(.ipm-grid) tr:first-child > td:first-child:nth-last-child(6) { width:11%; }
+.treatment-plan table:not(.ipm-grid) tr:first-child > td:nth-child(3):nth-last-child(4) { width:8%; }
+/* Keep wide grids editable without scrolling the whole document sideways. */
+.treatment-plan table:has(tr:first-child > td:nth-child(3)) { display:block; overflow-x:auto; }
+.treatment-plan table:has(tr:first-child > td:nth-child(3)) > tbody {
+  display:table; table-layout:fixed; border-collapse:collapse; width:100%; min-width:30em;
+}
+.treatment-plan table:has(tr:first-child > td:nth-child(4)) > tbody { min-width:40em; }
+.treatment-plan table:has(tr:first-child > td:nth-child(6)) > tbody { min-width:52em; }

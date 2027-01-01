@@ -1,48 +1,46 @@
-function grid(rows, columns) {
-  const row = '<tr>' + '<td><br></td>'.repeat(columns) + '</tr>';
-  return '<table class="ipm-grid"><tbody>' + row.repeat(rows) + '</tbody></table>';
-}
-
 const ipmModel = `
 <div class="ipm-model">
-<h4>IPM Model</h4>
-<p>1. Identify and List Client Concerns</p>
-${grid(4, 4)}
-<p>2. Organize Concerns and Logical Thematic Groupings</p>
-${grid(2, 4)}
-<p>3. Theoretical Inferences: Attach Thematic Groupings to Inferred Areas of Difficulty</p>
-<p><strong>Critical incidents (s):</strong></p>
-${grid(5, 5)}
-<p>4. Narrowed Inferences</p>
-${grid(4, 1)}
+<h4>Patterns across situations</h4>
+<table><tbody>
+<tr><td>Event or concern</td><td>Recurring theme</td><td>Possible explanation</td></tr>
+${'<tr><td><br></td><td><br></td><td><br></td></tr>'.repeat(4)}
+</tbody></table>
+<p>Which explanation fits the client’s experience best? Where does it fall short?</p>
+<p><br></p>
 </div>`;
 
 const processQuestions = [
-  'What has been most difficult about the sessions so far? (Are you “working harder” than the client?)',
-  'What issues related to ethics, transference, or countertransference have you faced or might you face?',
-  'What practical challenges might arise with space, logistics, timing, or other arrangements?',
-  'How will you prepare for or resolve these issues?'
+  'What has the client found useful, and what would they like to change?',
+  'How might our reactions to each other be shaping the work?',
+  'Which ethical questions or boundaries need discussion in supervision?',
+  'What could make it harder to follow the plan, and how can we adapt it?'
 ].map(question => '<p class="plan-question"><strong>' + question + '</strong></p><p><br></p>').join('');
 
 function completedSession(number) {
   return `<p>Session No.: ${number}</p>
 <table><tbody>
-<tr><td>Goal(s) focused on:</td><td><br></td></tr>
-<tr><td>Intervention/Activities/Resources utilized:</td><td><br></td></tr>
-<tr><td>Progress achieved:</td><td><br></td></tr>
-<tr><td>Any challenges encountered:</td><td><br></td></tr>
+<tr><td>Focus for this session</td><td><br></td></tr>
+<tr><td>What we tried</td><td><br></td></tr>
+<tr><td>Changes the client noticed</td><td><br></td></tr>
+<tr><td>Barriers and next steps</td><td><br></td></tr>
 </tbody></table>`;
 }
 
 export const treatmentPlan = `
-<p>Date Updated:</p>
-<h2>Identifying Information</h2>
+<h2>What matters to the client</h2>
+<p>In the client’s words, what would a better day look like?</p>
 <p><br></p>
-<p>Languages spoken:</p>
-<p>Cultural/Ethnic/Religious background:</p>
+<table><tbody>
+<tr><td>First priority</td><td><br></td></tr>
+<tr><td>Plan updated</td><td><br></td></tr>
+<tr><td>Next review</td><td><br></td></tr>
+</tbody></table>
+<h2>Personal context</h2>
+<p>Languages and communication preferences:</p>
+<p>Cultural, community or faith connections important to the client:</p>
 <p>Relationship status:</p>
-<p>Education &amp; Occupation:</p>
-<h2>Presenting concern(s)</h2>
+<p>Education &amp; occupation:</p>
+<h2>What brings the client here now?</h2>
 <p><br></p>
 <p>Referral source and reason for referral:</p>
 <p>Source(s) of information:</p>
@@ -50,17 +48,17 @@ export const treatmentPlan = `
 <p>Pre-existing diagnoses (if any):</p>
 <h2>Timeline</h2>
 <p><br></p>
-<h2>Case History</h2>
+<h2>Case history</h2>
 <p><br></p>
-<h3>Family History</h3>
+<h3>Family history</h3>
 <p><br></p>
-<h4>Family Genogram</h4>
+<h4>Family genogram</h4>
 <p><br></p>
-<h3>Social History</h3>
+<h3>Social history</h3>
 <p><br></p>
-<h4>Relevant People</h4>
+<h4>Relevant people</h4>
 <table><tbody>
-<tr><td>Initial(s)</td><td>Relationship with client</td><td>Age</td><td>Interactional Patterns</td><td>Education / Occupation</td><td>Significant information</td></tr>
+<tr><td>Initial(s)</td><td>Relationship with client</td><td>Age</td><td>Interactional patterns</td><td>Education / occupation</td><td>Significant information</td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>
@@ -72,25 +70,25 @@ export const treatmentPlan = `
 <tr><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 </tbody></table>
-<h4>Community/Social Genogram</h4>
+<h4>Community/social genogram</h4>
 <p><br></p>
-<h3>Relationship &amp; Sexual History</h3>
+<h3>Relationship &amp; sexual history</h3>
 <p><br></p>
-<h3>Educational History</h3>
+<h3>Educational history</h3>
 <p><br></p>
-<h3>Trauma History</h3>
+<h3>Trauma history</h3>
 <p><br></p>
-<h3>Medical History</h3>
+<h3>Medical history</h3>
 <p><br></p>
-<h3>Mental Health Treatment History</h3>
+<h3>Mental health treatment history</h3>
 <p><br></p>
-<h3>Substance Use &amp; Addiction History</h3>
+<h3>Substance use &amp; addiction history</h3>
 <p><br></p>
 <h3>Personality patterns</h3>
 <p><br></p>
 <h3>Strengths and resources</h3>
 <p><br></p>
-<h2>Mental Status Examination (MSE)</h2>
+<h2>Mental status examination (MSE)</h2>
 <p><br></p>
 <table><tbody>
 <tr><td>General behaviour and appearance</td></tr>
@@ -99,15 +97,15 @@ export const treatmentPlan = `
 <tr><td>Information:</td><td><br></td></tr>
 <tr><td>Appearance</td><td><label contenteditable="false"><input type="checkbox"> Neat</label> <label contenteditable="false"><input type="checkbox"> Dishevelled</label> <label contenteditable="false"><input type="checkbox"> Inappropriate</label> <label contenteditable="false"><input type="checkbox"> Bizarre</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 <tr><td>Speech</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Pressured</label> <label contenteditable="false"><input type="checkbox"> Impoverished</label> <label contenteditable="false"><input type="checkbox"> Tangential</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
-<tr><td>Eye Contact</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Intense</label> <label contenteditable="false"><input type="checkbox"> Avoidant</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
-<tr><td>Psychomotor Activity</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Restless</label> <label contenteditable="false"><input type="checkbox"> Slowed</label> <label contenteditable="false"><input type="checkbox"> Tics</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
-<tr><td>Behaviour towards counsellor</td><td><label contenteditable="false"><input type="checkbox"> Cooperative</label> <label contenteditable="false"><input type="checkbox"> Guarded</label> <label contenteditable="false"><input type="checkbox"> Withdrawn</label> <label contenteditable="false"><input type="checkbox"> Agitated</label><br><label contenteditable="false"><input type="checkbox"> Aggressive</label> <label contenteditable="false"><input type="checkbox"> Paranoid</label> <label contenteditable="false"><input type="checkbox"> Bizarre</label> <label contenteditable="false"><input type="checkbox"> Stereotyped</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
+<tr><td>Eye contact</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Intense</label> <label contenteditable="false"><input type="checkbox"> Avoidant</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
+<tr><td>Psychomotor activity</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Restless</label> <label contenteditable="false"><input type="checkbox"> Slowed</label> <label contenteditable="false"><input type="checkbox"> Tics</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
+<tr><td>Behaviour towards counsellor</td><td><label contenteditable="false"><input type="checkbox"> Cooperative</label> <label contenteditable="false"><input type="checkbox"> Guarded</label> <label contenteditable="false"><input type="checkbox"> Withdrawn</label> <label contenteditable="false"><input type="checkbox"> Agitated</label> <label contenteditable="false"><input type="checkbox"> Aggressive</label> <label contenteditable="false"><input type="checkbox"> Paranoid</label> <label contenteditable="false"><input type="checkbox"> Bizarre</label> <label contenteditable="false"><input type="checkbox"> Stereotyped</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 </tbody></table>
 <table><tbody>
-<tr><td>Mood &amp; Affect</td></tr>
+<tr><td>Mood &amp; affect</td></tr>
 </tbody></table>
 <table><tbody>
-<tr><td colspan="2">Information:</td></tr>
+<tr><td>Information:</td><td><br></td></tr>
 <tr><td>Affect</td><td><label contenteditable="false"><input type="checkbox"> Full</label> <label contenteditable="false"><input type="checkbox"> Constricted</label> <label contenteditable="false"><input type="checkbox"> Flat</label> <label contenteditable="false"><input type="checkbox"> Labile</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 <tr><td>Mood</td><td><label contenteditable="false"><input type="checkbox"> Euthymic</label> <label contenteditable="false"><input type="checkbox"> Anxious</label> <label contenteditable="false"><input type="checkbox"> Angry</label> <label contenteditable="false"><input type="checkbox"> Depressed</label> <label contenteditable="false"><input type="checkbox"> Euphoric</label> <label contenteditable="false"><input type="checkbox"> Irritable</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 </tbody></table>
@@ -116,9 +114,9 @@ export const treatmentPlan = `
 </tbody></table>
 <table><tbody>
 <tr><td>Information:</td><td><br></td></tr>
-<tr><td>Attention &amp; Concentration</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Distracted</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
-<tr><td>Orientation Impairment</td><td><label contenteditable="false"><input type="checkbox"> None</label> <label contenteditable="false"><input type="checkbox"> Place</label> <label contenteditable="false"><input type="checkbox"> Object</label> <label contenteditable="false"><input type="checkbox"> Person</label> <label contenteditable="false"><input type="checkbox"> Time</label></td></tr>
-<tr><td>Memory Impairment</td><td><label contenteditable="false"><input type="checkbox"> None</label> <label contenteditable="false"><input type="checkbox"> Short-Term</label> <label contenteditable="false"><input type="checkbox"> Long-Term</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
+<tr><td>Attention &amp; concentration</td><td><label contenteditable="false"><input type="checkbox"> Normal</label> <label contenteditable="false"><input type="checkbox"> Distracted</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
+<tr><td>Orientation impairment</td><td><label contenteditable="false"><input type="checkbox"> None</label> <label contenteditable="false"><input type="checkbox"> Place</label> <label contenteditable="false"><input type="checkbox"> Object</label> <label contenteditable="false"><input type="checkbox"> Person</label> <label contenteditable="false"><input type="checkbox"> Time</label></td></tr>
+<tr><td>Memory impairment</td><td><label contenteditable="false"><input type="checkbox"> None</label> <label contenteditable="false"><input type="checkbox"> Short-Term</label> <label contenteditable="false"><input type="checkbox"> Long-Term</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 </tbody></table>
 <table><tbody>
 <tr><td>Perception</td></tr>
@@ -129,7 +127,7 @@ export const treatmentPlan = `
 <tr><td>Dissociation</td><td><label contenteditable="false"><input type="checkbox"> None</label> <label contenteditable="false"><input type="checkbox"> Derealization</label> <label contenteditable="false"><input type="checkbox"> Depersonalization</label> <label contenteditable="false"><input type="checkbox"> Other</label></td></tr>
 </tbody></table>
 <table><tbody>
-<tr><td>Thought Process &amp; Content</td></tr>
+<tr><td>Thought process &amp; content</td></tr>
 </tbody></table>
 <table><tbody>
 <tr><td>Information:</td><td><br></td></tr>
@@ -141,20 +139,20 @@ export const treatmentPlan = `
 <tr><td>Judgement</td></tr>
 </tbody></table>
 <table><tbody>
-<tr><td>Information:</td></tr>
-<tr><td><label contenteditable="false"><input type="checkbox"> Intact</label> <label contenteditable="false"><input type="checkbox"> Impaired</label></td></tr>
+<tr><td>Information:</td><td><br></td></tr>
+<tr><td>Options</td><td><label contenteditable="false"><input type="checkbox"> Intact</label> <label contenteditable="false"><input type="checkbox"> Impaired</label></td></tr>
 </tbody></table>
 <table><tbody>
 <tr><td>Insight</td></tr>
 </tbody></table>
 <table><tbody>
-<tr><td>Information:</td></tr>
-<tr><td><label contenteditable="false"><input type="checkbox"> Denial</label> <label contenteditable="false"><input type="checkbox"> Partial Examination</label> <label contenteditable="false"><input type="checkbox"> Acceptance but no action</label><br><label contenteditable="false"><input type="checkbox"> Identifying new solutions</label> <label contenteditable="false"><input type="checkbox"> Transcendence</label></td></tr>
+<tr><td>Information:</td><td><br></td></tr>
+<tr><td>Options</td><td><label contenteditable="false"><input type="checkbox"> Denial</label> <label contenteditable="false"><input type="checkbox"> Partial examination</label> <label contenteditable="false"><input type="checkbox"> Acceptance but no action</label> <label contenteditable="false"><input type="checkbox"> Identifying new solutions</label> <label contenteditable="false"><input type="checkbox"> Transcendence</label></td></tr>
 </tbody></table>
-<h2>Provisional Diagnosis</h2>
+<h2>Provisional diagnosis</h2>
 <p><br></p>
 <table><tbody>
-<tr><td>Symptoms/Concerns reported by the client</td><td>Supporting MSE information</td><td>Possible Dx</td><td>Screening/assessments administered or planned</td></tr>
+<tr><td>Symptoms/concerns reported by the client</td><td>Supporting MSE information</td><td>Possible Dx</td><td>Screening/assessments administered or planned</td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td></tr>
 <tr><td><br></td><td><br></td><td><br></td><td><br></td></tr>
@@ -166,42 +164,33 @@ export const treatmentPlan = `
 <table><tbody>
 <tr><td>If yes, referral name &amp; contact:</td><td><br></td></tr>
 </tbody></table>
-<h2>Case Conceptualization</h2>
+<h2>Case conceptualization</h2>
 <p><br></p>
-<h4>4-P Model</h4>
+<h4>4-P model</h4>
 <p><br></p>
 <table><tbody>
 <tr><td><br></td><td>Biological</td><td>Psychological</td><td>Social</td></tr>
-<tr><td>Predisposing Factors</td><td><br></td><td><br></td><td><br></td></tr>
-<tr><td>Precipitating Factors</td><td><br></td><td><br></td><td><br></td></tr>
-<tr><td>Perpetuating Factors</td><td><br></td><td><br></td><td><br></td></tr>
-<tr><td>Protective Factors</td><td><br></td><td><br></td><td><br></td></tr>
+<tr><td>Predisposing factors</td><td><br></td><td><br></td><td><br></td></tr>
+<tr><td>Precipitating factors</td><td><br></td><td><br></td><td><br></td></tr>
+<tr><td>Perpetuating factors</td><td><br></td><td><br></td><td><br></td></tr>
+<tr><td>Protective factors</td><td><br></td><td><br></td><td><br></td></tr>
 </tbody></table>
 ${ipmModel}
-<h4>Needs and Priorities</h4>
+<h4>Priorities we agreed on</h4>
 <p><br></p>
-<h2>Treatment goals</h2>
-<p><br></p>
+<h2>Goals and agreed actions</h2>
+${[1,2,3,4].map(number => `<h3>Goal ${number}</h3>
 <table><tbody>
-<tr><td><br></td><td>Identified Needs</td><td>Treatment Goals</td></tr>
-<tr><td>1</td><td><br></td><td><br></td></tr>
-<tr><td>2</td><td><br></td><td><br></td></tr>
-<tr><td>3</td><td><br></td><td><br></td></tr>
-<tr><td>4</td><td><br></td><td><br></td></tr>
-</tbody></table>
-<h2>Treatment planning</h2>
-<p><br></p>
-<table><tbody>
-<tr><td>Goal 1:<br>Objective(s):</td><td><br></td></tr>
-<tr><td>Modality:<br>Interventions:<br>Timing:</td><td><br></td></tr>
-<tr><td>Goal 2:<br>Objective(s):</td><td><br></td></tr>
-<tr><td>Modality:<br>Interventions:<br>Timing:</td><td><br></td></tr>
-</tbody></table>
-<h3>Session Mapping</h3>
-<p><br></p>
+<tr><td>Change the client wants</td><td><br></td></tr>
+<tr><td>How we’ll recognise progress</td><td><br></td></tr>
+<tr><td>Approach and session frequency</td><td><br></td></tr>
+<tr><td>Who will do what, by when?</td><td><br></td></tr>
+<tr><td>Review date and decision</td><td><br></td></tr>
+</tbody></table>`).join('')}
+<h2>Session progress</h2>
 <h4 class="completed-sessions">Completed sessions</h4>
 ${completedSession(1)}
-<h2>Process Analysis</h2>
+<h2>Reflection on the work</h2>
 ${processQuestions}
 `;
 

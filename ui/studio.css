@@ -243,10 +243,10 @@ body:has(#calendar:not([hidden])) #notice {bottom:78px}
 .note-body { overflow:auto; }
 #editor,.type-sample p { font-size:var(--writing-size); line-height:var(--leading); }
 #editor { min-height:150px; padding:var(--pad); }
-#editor:not(:has(table)) { padding-inline-end:max(var(--pad),calc(100% - var(--measure) - var(--pad))); }
-#editor:not(:has(table)) h3 { color:var(--ink); font:600 1em/1.5 var(--body-font); letter-spacing:normal; margin:20px 0 8px; }
-#editor:not(:has(table)) h3:first-child { margin-top:0; }
-#editor:not(:has(table)) p { margin-bottom:12px; }
+#editor:not(.treatment-plan) { padding-inline-end:max(var(--pad),calc(100% - var(--measure) - var(--pad))); }
+#editor:not(.treatment-plan) h3 { color:var(--ink); font:600 1em/1.5 var(--body-font); letter-spacing:normal; margin:20px 0 8px; }
+#editor:not(.treatment-plan) h3:first-child { margin-top:0; }
+#editor:not(.treatment-plan) p { margin-bottom:12px; }
 .note-status { padding-inline:var(--pad); }
 #settings { display:grid; grid-template-columns:clamp(192px,calc(10rem + 72px),280px) minmax(0,1fr); }
 .settings-menu { overflow:auto; padding:16px 8px; border-right:1px solid var(--line); }

@@ -364,6 +364,7 @@
             <button class="quiet" data-transfer="stop-backups" hidden>Turn off</button>
           </div>
           <details class="recovery-actions"><summary>Restore from a backup</summary>
+            <p class="muted">On a new computer, create a workspace, download the latest .wallflower file from OneDrive and select it here. Use your new workspace password and the original backup passphrase. Set up automatic backups again after restoring.</p>
             <p class="muted">Restoring replaces the current workspace. Create a backup of recent changes first.</p>
             <button class="quiet" data-transfer="restore">Restore backup</button>
           </details>
@@ -643,6 +644,8 @@
     <div class="dialog-body">
       <label>Workspace password<input required name="password" type="password" maxlength="256" autocomplete="off"></label>
       <div id="schedule-fields" hidden>
+        <label>Backup location<select name="destination"></select></label>
+        <p class="muted">For recovery on another computer, choose a synced folder and check upload status in OneDrive. Wallflower verifies the local file.</p>
         <label>Check for changes<select name="interval"><option value="1">Hourly</option><option value="24" selected>Daily</option><option value="168">Weekly</option></select></label>
         <div class="retention-fields">
           <label>Daily copies<input name="daily" type="number" min="1" max="60" value="7"></label>

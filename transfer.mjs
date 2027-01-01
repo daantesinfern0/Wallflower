@@ -80,27 +80,35 @@ const printStyles = `
 
 const planStyles = `
   @page { margin: 16mm; }
-  body { font-size: 10.5pt; line-height: 1.4; print-color-adjust: exact; }
-  header { border-bottom: 2px solid #75668b; padding-bottom: 8pt; margin-bottom: 12pt; }
-  header h1 { font-size: 20pt; }
+  body { font-size: 10.5pt; line-height: 1.4; print-color-adjust: exact; orphans: 2; widows: 2; }
+  header { border-bottom: 1pt solid #92959b; padding-bottom: 8pt; margin-bottom: 12pt; }
+  header h1 { font-size: 18pt; }
   header p { margin: 3pt 0; }
-  .export-date { float: right; font-size: 9pt; color: #544966; margin-top: 6pt; }
-  h2 { margin: 10pt 0 4pt; color: #544966; font-size: 14pt; }
-  h3, h4 { margin: 8pt 0 4pt; font-size: 11pt; }
-  :is(h2,h3,h4) + p:has(> br:only-child) { margin: 0; line-height: 5pt; }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; margin-bottom: 7pt; }
-  td { border: .7pt solid #97929e; padding: 4pt 5pt; vertical-align: top; }
+  .export-date { float: right; font-size: 9pt; color: #50545b; margin-top: 6pt; }
+  h2 { margin: 16pt 0 6pt; font-size: 14pt; }
+  h3 { margin: 12pt 0 6pt; font-size: 12pt; }
+  h4 { margin: 10pt 0 6pt; font-size: 10.5pt; }
+  :is(h2,h3,h4) + :is(h3,h4) { margin-top: 8pt; }
+  p.blank-line { margin: 0; line-height: 8pt; }
+  p.blank-line:has(+ :is(table,.plan-group,h4)) { break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font: inherit; margin: 6pt 0 10pt; }
+  td { border: .6pt solid #a1a5ad; padding: 5pt 6pt; vertical-align: top; box-sizing: border-box; }
+  td > :last-child { margin-bottom: 0; }
   tr { break-inside: avoid; }
-  td:first-child:nth-last-child(2) { width: 29%; }
+  td:first-child:nth-last-child(2) { width: 30%; font-weight: 500; }
   tr:has(> td:nth-child(3)):first-child, table:has(> tbody > tr:only-child > td:only-child) {
-    background: #eeeaf4; font-weight: 600;
+    background: #eef0f2; font-weight: 600;
   }
-  table { break-inside: avoid; }
-  table + p { break-before: avoid; margin-bottom: 3pt; }
-  table:has(> tbody > tr:only-child > td:only-child), tr:first-child:not(:last-child), p:has(+ table) { break-after: avoid; }
+  table, .plan-group { break-inside: avoid; }
+  .plan-group { display: flow-root; margin: 8pt 0; }
+  .plan-group table { margin-block: 0; }
+  .plan-group td { padding-block: 4pt; }
+  tr:first-child:not(:last-child), p:has(+ table), p:has(+ .blank-line) { break-after: avoid; }
+  tr:last-child { break-before: avoid; }
+  table:has(> tbody > tr:only-child > td:only-child) { break-after: avoid; margin-bottom: -.6pt; }
+  table:has(> tbody > tr:only-child > td:only-child) + table { margin-top: 0; }
   table:has(tr:first-child > td:nth-child(3)) td { padding: 4pt; }
-  tr:first-child > td:first-child:nth-last-child(3) { width: 6%; }
-  tr:first-child > td:first-child:nth-last-child(6) { width: 11%; }
+  tr:first-child > td:first-child:nth-last-child(6) { width: 12%; }
   tr:first-child > td:nth-child(3):nth-last-child(4) { width: 7%; }
   .ipm-model { break-inside: avoid; }
   .ipm-model p { break-before: auto; break-after: avoid; }
@@ -108,8 +116,9 @@ const planStyles = `
   table.ipm-grid tr:nth-child(2):last-child td,
   table.ipm-grid:has(tr:nth-child(5)) tr:nth-child(2) td { height: 28pt; }
   p.plan-question { margin: 10pt 0 5pt; break-after: avoid; }
-  p.plan-question + p { min-height: 22pt; }
-  .option { display: inline-block; margin-right: 5pt; }
+  p.plan-question + p.blank-line { min-height: 14pt; }
+  p.plan-question + p:has(+ .plan-question) { break-after: avoid; }
+  .option { display: inline-block; margin: 1pt 7pt 1pt 0; max-width: 100%; }
   .box { display: inline-block; position: relative; width: 8pt; height: 8pt; border: 1pt solid #433b50; vertical-align: -1pt; }
   .checked::after {
     content: ""; position: absolute; left: 2pt; top: 0; width: 3pt; height: 5.5pt;
@@ -127,7 +136,15 @@ export function printTreatmentPlan(client, html, date, font = defaultFont) {
     .map(([label, value]) => '<p><strong>' + label + '</strong> · ' + escape(value) + '</p>').join('');
   const header = '<header><span class="export-date">Exported ' + escape(date) +
     '</span><h1>Treatment Plan</h1>' + profile + '</header>';
-  return printDocument('Treatment Plan', header + noteMarkup(html, true), font, planStyles);
+  return printDocument('Treatment Plan', header + treatmentPlanMarkup(html), font, planStyles);
+}
+
+// Group the separate MSE title and response tables only in the sanitized print copy.
+export function treatmentPlanMarkup(html) {
+  return noteMarkup(html, true)
+    .replaceAll('<p><br></p>', '<p class="blank-line"><br></p>')
+    .replace(/<table><tbody>\s*<tr><td>[^<]+<\/td><\/tr>\s*<\/tbody><\/table>\s*<table>[\s\S]*?<\/table>/g,
+      '<div class="plan-group">$&</div>');
 }
 
 export function receipt(store,id,index) {
